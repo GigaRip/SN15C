@@ -99,7 +99,8 @@ What is left out or unchecked:
 | `SN15CTests` | Tests drawn from the handbook's worked examples; `FirmwareTests`, which replays the firmware recordings in `Fixtures`; and `AppTests`, for the table of keys, the Mac keyboard shortcuts, the key click and what is kept between launches. |
 | `Tools` | Scripts that render the app icon and these screenshots. |
 | `build-release.sh` | Builds a signed copy for testing on another Mac without publishing. |
-| `release.sh` | Builds, signs, notarizes and publishes a release. It needs Sparkle in the app and a download host, neither of which is set up yet. |
+| `SN15C/CheckForUpdatesView.swift` | The Check for Updates menu item, backed by Sparkle. |
+| `release.sh` | Builds, signs, notarizes and publishes a release. It needs a download host, which is not set up yet. |
 | `packaging/` | The disk image background, volume icon renderer and release-notes stylesheet. |
 | `ReleaseNotes/` | One file of release notes per version. |
 

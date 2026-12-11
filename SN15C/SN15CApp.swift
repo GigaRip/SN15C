@@ -7,12 +7,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // -----------------------------------------------------------------------------
 
+import Sparkle
 import SwiftUI
 
 /// Makes sure the calculator is on screen and stays running.
 ///
 /// SwiftUI doesn't always open the app's one window: when the app starts without becoming
-/// active (opened behind another app), no calculator appears.
+/// active (opened behind another app, or with Sparkle's update prompt taking the front),
+/// no calculator appears. With no window of its own, closing any other window — such as
+/// that prompt — then counted as closing the last one, and the app quit.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static let windowID = "main"
 
@@ -42,6 +45,14 @@ struct SN15CApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = CalculatorModel()
 
+    /// Drives in-app updates via Sparkle. Held for the app's lifetime so the updater keeps
+    /// running; `startingUpdater: true` begins checking for updates at launch.
+    private let updaterController = SPUStandardUpdaterController(
+        startingUpdater: true,
+        updaterDelegate: nil,
+        userDriverDelegate: nil
+    )
+
     var body: some Scene {
         Window("SN-15C", id: AppDelegate.windowID) {
             CalculatorView(model: model)
@@ -52,5 +63,10 @@ struct SN15CApp: App {
         .windowStyle(.plain)
         .windowResizability(.contentSize)
         .windowBackgroundDragBehavior(.enabled)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesView(updater: updaterController.updater)
+            }
+        }
     }
 }

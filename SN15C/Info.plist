@@ -2,5 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>SUPublicEDKey</key>
+	<string>Oyn5NdEa11pkVi+X+SEw6hiJEUCKZIOyfL4eBD57/iY=</string>
+	<key>SUFeedURL</key>
+	<string>https://downloads.sn15c.com/appcast.xml</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
 </dict>
 </plist>
