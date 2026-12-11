@@ -29,3 +29,6 @@ playground.xcworkspace
 
 # Reference material kept locally: HP's handbook and photographs are not ours to redistribute
 Manual & Pictures/
+
+# Wrangler caches the account here when release.sh talks to R2.
+.wrangler/
