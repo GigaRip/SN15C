@@ -94,7 +94,7 @@ struct CalculatorView: View {
                 NSApp.terminate(nil)
                 return .handled
             }
-            guard !showingBack, let key = Self.key(for: press) else { return .ignored }
+            guard !showingBack, let key = Self.shortcut(for: press.key, characters: press.characters) else { return .ignored }
             if model.passOver(key, released: press.phase == .up) { return .handled }
             if press.phase == .down {
                 KeySound.shared.play()
@@ -264,15 +264,15 @@ struct CalculatorView: View {
         .frame(height: Metrics.nameplateHeight)
     }
 
-    /// Mac keyboard shortcuts for the unshifted keys.
-    private static func key(for press: KeyPress) -> Key? {
-        switch press.key {
+    /// The calculator key for a key of the Mac's keyboard and the characters it typed.
+    static func shortcut(for key: KeyEquivalent, characters: String) -> Key? {
+        switch key {
         case .return: return .enter
         case .delete: return .bsp
         case .space: return .rs
         default: break
         }
-        switch press.characters.lowercased() {
+        switch characters.lowercased() {
         case "0": return .d0
         case "1": return .d1
         case "2": return .d2

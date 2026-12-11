@@ -17,6 +17,8 @@ final class CalculatorModel {
     private static let storageKey = "calculatorState"
 
     private(set) var calculator: Calculator
+    /// Keeps the state between launches.
+    private let store: (Data) -> Void
     private var releaseTask: Task<Void, Never>?
     private var repeatTask: Task<Void, Never>?
     private var runTask: Task<Void, Never>?
@@ -38,8 +40,18 @@ final class CalculatorModel {
         return lcd
     }
 
-    init() {
-        if let data = UserDefaults.standard.data(forKey: Self.storageKey),
+    /// A model that picks up where the last one left off, in the app's own defaults.
+    convenience init() {
+        self.init(
+            saved: UserDefaults.standard.data(forKey: Self.storageKey),
+            store: { UserDefaults.standard.set($0, forKey: Self.storageKey) })
+    }
+
+    /// A model that starts from saved state, if there is any that can be read, and
+    /// hands each new state to `store`.
+    init(saved: Data?, store: @escaping (Data) -> Void) {
+        self.store = store
+        if let data = saved,
            let saved = try? JSONDecoder().decode(Calculator.self, from: data) {
             calculator = saved
             calculator.transient = nil
@@ -57,6 +69,7 @@ final class CalculatorModel {
 
     /// A model showing a given state, without loading the saved one. Used for rendering screenshots.
     init(calculator: Calculator) {
+        self.store = { _ in }
         self.calculator = calculator
     }
 
@@ -193,7 +206,7 @@ final class CalculatorModel {
 
     private func save() {
         if let data = try? JSONEncoder().encode(calculator) {
-            UserDefaults.standard.set(data, forKey: Self.storageKey)
+            store(data)
         }
     }
 }

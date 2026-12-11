@@ -96,7 +96,7 @@ What is left out or unchecked:
 | `SN15C/Firmware.swift` | The HP-15C's own methods for its functions, real and complex, to thirteen digits. |
 | `SN15C/DecimalFloat.swift`, `Extended.swift`, `DoubleDouble.swift` | Arithmetic. |
 | `SN15C/*View.swift`, `KeyLayout.swift` | The calculator's face, keys, display and back. |
-| `SN15CTests` | Tests drawn from the handbook's worked examples, and `FirmwareTests`, which replays the firmware recordings in `Fixtures`. |
+| `SN15CTests` | Tests drawn from the handbook's worked examples; `FirmwareTests`, which replays the firmware recordings in `Fixtures`; and `AppTests`, for the table of keys, the Mac keyboard shortcuts, the key click and what is kept between launches. |
 | `Tools` | Scripts that render the app icon and these screenshots. |
 
 ## License
