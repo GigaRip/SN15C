@@ -19,10 +19,6 @@
 #
 # Notarization credentials are per team, so MokaRig's notarytool profile serves here too.
 #
-# Not yet in place for SN-15C, and needed before this script can publish anything:
-#   The R2 bucket "sn15c-downloads", served at https://downloads.sn15c.com.
-#   ReleaseNotes/<version>.md for the version being released.
-#
 # The script expects to be run from the repo root (where SN15C.xcodeproj lives).
 
 set -euo pipefail
