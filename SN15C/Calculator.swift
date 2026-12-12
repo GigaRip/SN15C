@@ -248,7 +248,23 @@ struct Calculator: Codable, Equatable {
         wakingWithOn = nil
         transient = nil
         switch heldAction {
-        case .step: step()
+        case .step:
+            let line = pc == 0 ? 1 : pc
+            var beginsSearch = false
+            if line <= program.count {
+                switch program[line - 1].op {
+                case .solve, .integrate: beginsSearch = true
+                default: break
+                }
+            }
+            step()
+            // Stepped onto SOLVE or ∫, the first sample starts on the line after the label.
+            if beginsSearch, error == nil, running, pc >= 1, pc <= program.count, case .label = program[pc - 1].op {
+                pc += 1
+            }
+            // SST takes one line and stops, even where the line is SOLVE or ∫, or the RTN
+            // that hands a sample back to one of them: the next sample waits at its label.
+            running = false
         case .run: running = true
         case nil: break
         }
@@ -370,6 +386,13 @@ struct Calculator: Codable, Equatable {
             case .gotoLine(let line):
                 endEntry()
                 guard line <= program.count else { throw CalcError(code: 4) }
+                // GTO from the keyboard drops pending returns, and a SOLVE or ∫ under way.
+                resetProgramPosition()
+                pc = line
+            case .gto:
+                try perform(op, inProgram: false, user: userMode)
+                let line = pc
+                resetProgramPosition()
                 pc = line
             case .sst:
                 endEntry()

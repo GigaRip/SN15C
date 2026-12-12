@@ -459,6 +459,138 @@ struct Machine {
     }
 }
 
+/// SOLVE inside ∫, ∫ inside SOLVE, and a search or an integral that is stopped partway.
+@Suite struct NestedAndStoppedTests {
+    /// LBL A is the integral of x² from 0 to X, less 2; LBL B is x².
+    private static let integralInSolve = "g R/S f SST A 0 x<>y f * B 2 - g GSB f SST B g sqrt g GSB g R/S"
+    /// LBL A is the root of t² − X; LBL B is t² − R0.
+    private static let solveInIntegral = "g R/S f SST A STO 0 0 ENTER 9 f / B g GSB g GSB f SST B g sqrt RCL 0 - g GSB g R/S"
+
+    @Test func integralInsideSolve() {
+        var m = Machine()
+        m.press(Self.integralInSolve)
+        // A third of t³ is 2 where t is the cube root of 6.
+        #expect(m.press("1 ENTER 3 f / A") == "1.8171")
+    }
+
+    @Test func solveInsideIntegral() {
+        var m = Machine()
+        m.press(Self.solveInIntegral)
+        // The integral of √x from 1 to 4 is 14/3.
+        #expect(m.press("1 ENTER 4 f * A") == "4.6667")
+    }
+
+    @Test func solveInsideSolveIsAnError() {
+        var m = Machine()
+        m.press("g R/S f SST A 0 ENTER 9 f / B g GSB g GSB f SST B g sqrt 1 - g GSB g R/S")
+        #expect(m.press("1 ENTER 3 f / A") == "Error  7")
+    }
+
+    @Test func integralInsideIntegralIsAnError() {
+        var m = Machine()
+        m.press("g R/S f SST A 0 x<>y f * B g GSB f SST B g sqrt g GSB g R/S")
+        #expect(m.press("1 ENTER 3 f * A") == "Error  7")
+    }
+
+    /// Stops the run the keys start after every possible number of steps, resumes it with
+    /// R/S, and expects the answer and the stack an undisturbed run leaves.
+    private func stopAndResume(program: String, start: String) {
+        var whole = Machine()
+        whole.press(program)
+        whole.press(start)
+        let wanted = [whole.display, whole.press("x<>y"), whole.press("Rdn"), whole.press("Rdn")]
+
+        var stops = 0
+        for steps in 1...2000 {
+            var m = Machine()
+            m.press(program)
+            let keys = Machine.keys(start)
+            for key in keys.dropLast() { m.calculator.press(key) }
+            m.calculator.press(keys[keys.count - 1])
+            for _ in 0..<steps where m.calculator.running { m.calculator.step() }
+            // The run has ended: every stopping point has been tried.
+            guard m.calculator.running else { break }
+            m.calculator.press(.rs)
+            #expect(!m.calculator.running, "R/S did not stop the run after \(steps) steps")
+            stops += 1
+            let got = [m.press("R/S"), m.press("x<>y"), m.press("Rdn"), m.press("Rdn")]
+            #expect(got == wanted, "stopped after \(steps) steps")
+            if got != wanted { break }
+        }
+        #expect(stops > 10)
+    }
+
+    @Test func solveStoppedAnywhereResumes() {
+        stopAndResume(program: "g R/S f SST A g sqrt 2 - g GSB g R/S", start: "1 ENTER 3 f / A")
+    }
+
+    @Test func integralStoppedAnywhereResumes() {
+        stopAndResume(program: "g R/S f SST A 1/x g GSB g R/S", start: "1 ENTER 4 f * A")
+    }
+
+    @Test func integralInsideSolveStoppedAnywhereResumes() {
+        stopAndResume(program: Self.integralInSolve, start: "f 7 2 1 ENTER 3 f / A")
+    }
+
+    @Test func solveInsideIntegralStoppedAnywhereResumes() {
+        stopAndResume(program: Self.solveInIntegral, start: "f 7 2 1 ENTER 4 f * A")
+    }
+
+    @Test func singleStepHandsOneSampleBackAndStops() {
+        var m = Machine()
+        // x² − 2 with an R/S in it, so that SOLVE stops on its first sample.
+        m.press("g R/S f SST A g sqrt R/S 2 - g GSB g R/S")
+        #expect(m.press("1 ENTER 3 f / A") == "1.0000")
+        #expect(m.press("SST SST") == "-1.0000")
+        // The RTN gives SOLVE its sample. The next one, at 3, waits at the label.
+        #expect(m.press("SST") == "3.0000")
+        #expect(!m.calculator.running)
+        #expect(m.calculator.pc == 1)
+        #expect(m.press("SST SST") == "9.0000")
+    }
+
+    @Test func singleStepOntoSolveStartsAfterTheLabel() {
+        var m = Machine()
+        m.press("g R/S f SST A 1 ENTER 3 f / B 7 * g GSB f SST B g sqrt 2 - g GSB g R/S")
+        // SOLVE is on line 005 and LBL B on line 009.
+        #expect(m.press("GTO A SST SST SST SST SST") == "1.0000")
+        #expect(!m.calculator.running)
+        #expect(m.calculator.pc == 10)
+        #expect(m.press("SST SST SST") == "-1.0000")
+        // Later samples start on the label itself.
+        #expect(m.press("SST") == "3.0000")
+        #expect(m.calculator.pc == 9)
+    }
+
+    @Test func keyboardGTODropsPendingReturns() {
+        var m = Machine()
+        m.press("g R/S f SST A GSB B 5 g GSB f SST B R/S 7 g GSB f SST C 9 g GSB g R/S")
+        m.press("f A")
+        // Stopped inside B with a return to A pending, which GTO throws away.
+        #expect(m.press("GTO C R/S") == "9.0000")
+        #expect(m.calculator.returnStack.isEmpty)
+    }
+
+    @Test func keyboardGTOAbandonsSolve() {
+        var m = Machine()
+        m.press("g R/S f SST A g sqrt R/S 2 - g GSB g R/S")
+        #expect(m.press("1 ENTER 3 f / A") == "1.0000")
+        // The function now runs as an ordinary program, and its RTN ends it.
+        #expect(m.press("GTO A R/S R/S") == "-1.0000")
+        #expect(m.calculator.solve == nil)
+        #expect(m.press("1 ENTER 3 f / A") == "1.0000")
+    }
+
+    @Test func keyboardGTOLineAbandonsTheIntegral() {
+        var m = Machine()
+        m.press("g R/S f SST A 1/x R/S g GSB g R/S")
+        m.press("1 ENTER 4 f * A")
+        m.press("GTO CHS 0 0 1")
+        #expect(m.calculator.integrate == nil)
+        #expect(m.calculator.returnStack.isEmpty)
+    }
+}
+
 @Suite struct ComplexTests {
     @Test func enteringAndAdding() {
         var m = Machine()
