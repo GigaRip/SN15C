@@ -18,12 +18,14 @@ struct LCDView: View {
     let lcd: LCD
 
     private enum Metric {
-        /// Visible glass.
-        static let viewWidth: CGFloat = 57.06
-        static let viewHeight: CGFloat = 12.50
+        /// Visible glass. The bezel shows more of it than the drawing's 57.06 × 12.50 active area:
+        /// about 2.5 mm more to the right of the last digit, and in proportion a little more
+        /// above and below.
+        static let viewWidth: CGFloat = 59.60
+        static let viewHeight: CGFloat = 13.06
         /// Left edge of the first digit, and the top of the digit row.
         static let firstDigitX: CGFloat = 3.82
-        static let digitTop: CGFloat = 3.31
+        static let digitTop: CGFloat = 3.59
         static let pitch: CGFloat = 5.40
         /// Digit bounding box including the lean.
         static let digitWidth: CGFloat = 3.28
@@ -38,7 +40,7 @@ struct LCDView: View {
         static let pointLift: CGFloat = 0.38
         /// The comma tail hangs this far below the digit baseline.
         static let tailDrop: CGFloat = 0.92
-        static let annunciatorBaseline: CGFloat = 11.63
+        static let annunciatorBaseline: CGFloat = 11.91
         static let annunciatorSize: CGFloat = 1.95
         static let shadowOffset: CGFloat = 0.16
     }
