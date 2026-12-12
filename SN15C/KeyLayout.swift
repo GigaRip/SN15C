@@ -16,7 +16,7 @@ import Foundation
 /// `‹x›` an italic serif variable as tall as the capitals beside it,
 /// `«x»` a heavier, sturdier italic variable for a key face,
 /// a thin space (U+2009) or hair space (U+200A) a small fixed gap,
-/// and `<x>` an italic serif superscript.
+/// and `<x>` a heavy italic superscript for a key face.
 struct KeySpec: Identifiable {
     let key: Key
     let label: String
@@ -51,11 +51,11 @@ struct KeyGroup: Identifiable {
 
 enum KeyLayout {
     static let keys: [KeySpec] = [
-        KeySpec(.sqrt, "√{x}", f: "A", g: "{x}²", row: 0, col: 0),
-        KeySpec(.ex, "{e}<x>", f: "B", g: "LN", row: 0, col: 1),
+        KeySpec(.sqrt, "√«x»", f: "A", g: "‹x›²", row: 0, col: 0),
+        KeySpec(.ex, "«e»<x>", f: "B", g: "LN", row: 0, col: 1),
         KeySpec(.tenx, "10<x>", f: "C", g: "LOG", row: 0, col: 2),
-        KeySpec(.yx, "{y}<x>", f: "D", g: "%", row: 0, col: 3),
-        KeySpec(.inv, "1/{x}", f: "E", g: "Δ%", row: 0, col: 4),
+        KeySpec(.yx, "«y»<x>", f: "D", g: "%", row: 0, col: 3),
+        KeySpec(.inv, "1/«x»", f: "E", g: "Δ%", row: 0, col: 4),
         KeySpec(.chs, "CHS", f: "MATRIX", g: "ABS", row: 0, col: 5),
         KeySpec(.d7, "7", f: "FIX", g: "DEG", row: 0, col: 6),
         KeySpec(.d8, "8", f: "SCI", g: "RAD", row: 0, col: 7),
@@ -65,7 +65,7 @@ enum KeyLayout {
         KeySpec(.sst, "SST", f: "LBL", g: "BST", row: 1, col: 0),
         KeySpec(.gto, "GTO", f: "HYP", g: "HYP⁻¹", row: 1, col: 1),
         KeySpec(.sin, "SIN", f: "DIM", g: "SIN⁻¹", row: 1, col: 2),
-        KeySpec(.cos, "COS", f: "({i})", g: "COS⁻¹", row: 1, col: 3),
+        KeySpec(.cos, "COS", f: "(\u{200A}i\u{200A})", g: "COS⁻¹", row: 1, col: 3),
         KeySpec(.tan, "TAN", f: "|I|", g: "TAN⁻¹", row: 1, col: 4),
         KeySpec(.eex, "EEX", f: "RESULT", g: "π", row: 1, col: 5),
         KeySpec(.d4, "4", f: "{x}≷", g: "SF", row: 1, col: 6),

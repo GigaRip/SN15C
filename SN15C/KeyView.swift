@@ -43,14 +43,19 @@ enum Legend {
             case "|":
                 piece.font = .custom("TimesNewRomanPSMT", size: size * 1.1)
             case "«":
-                // The exchange key's letters are heavy and sturdy, with little contrast.
-                piece.font = .custom("Georgia-BoldItalic", size: size * 1.12)
+                // The exchange key's letters are heavy and sturdy, with little contrast. The y that
+                // carries a power is set a size up, as the original draws it.
+                let base = run == "y" && markup.hasSuffix("<x>")
+                piece.font = .custom("Georgia-BoldItalic", size: size * (base ? 1.30 : 1.12))
             case "‹":
                 // Large enough that the lowercase letter stands as tall as a capital of the legend.
                 piece.font = .custom("TimesNewRomanPS-BoldItalicMT", size: size * 1.64)
             case "<":
-                piece.font = .custom("TimesNewRomanPS-BoldItalicMT", size: size * 0.95)
-                piece.baselineOffset = size * 0.34
+                // A key face's superscript: the same heavy letter, at the same size, as a variable.
+                // Beside plain digits the legend is set larger, so the power is scaled back to match.
+                let base = markup.contains("«") ? size : size * 15.5 / 17.5
+                piece.font = .custom("Georgia-BoldItalic", size: base * 1.12)
+                piece.baselineOffset = base * 0.30
             case "[":
                 piece.font = .custom(weight.fontName, size: size * 0.72)
                 piece.baselineOffset = -size * 0.16
@@ -186,7 +191,9 @@ struct LegendText: View {
             case "√":
                 flush()
                 // The radical covers the group that follows it.
-                if rest.first == "{", let close = rest.firstIndex(of: "}") {
+                if let open = rest.first, open == "{" || open == "«",
+                    let close = rest.firstIndex(of: open == "{" ? "}" : "»")
+                {
                     result.append(.radical(String(rest[...close])))
                     rest = rest[rest.index(after: close)...]
                 } else {
@@ -234,10 +241,11 @@ struct LegendText: View {
                     // Between a key face's heavy letters the sign is heavier and more compact.
                     let heavy = markup.contains("«")
                     ExchangeGlyph()
-                        .stroke(.foreground, style: StrokeStyle(lineWidth: size * (heavy ? 0.115 : 0.085), lineJoin: .miter))
-                        .frame(width: size * (heavy ? 0.42 : 0.46), height: size * (heavy ? 0.60 : 0.80))
-                        .padding(.leading, size * 0.10)
-                        .padding(.trailing, size * 0.10 + (heavy ? 0.5 : 0))
+                        .stroke(.foreground, style: StrokeStyle(lineWidth: size * (heavy ? 0.115 : 0.105), lineJoin: .miter))
+                        .frame(width: size * (heavy ? 0.42 : 0.46), height: size * (heavy ? 0.60 : 0.76))
+                        // In a gold legend the sign stands a little apart from its neighbours.
+                        .padding(.leading, size * (heavy ? 0.10 : 0.17))
+                        .padding(.trailing, size * (heavy ? 0.10 : 0.17) + (heavy ? 0.5 : 0))
                         .alignmentGuide(.firstTextBaseline) { $0[.bottom] - size * 0.04 }
                 case .lessOrEqual:
                     // The original's sign has a slanted lower bar and light strokes, which no system
@@ -638,14 +646,24 @@ private struct KeyCapStyle: ButtonStyle {
                 // The exchange key's extra half point before the y is taken wholly on the y's
                 // side, so the x and the sign stay on whole pixels. Its lowercase letters and
                 // the y's tail sit low, so it is raised to centre the whole.
-                .offset(x: spec.key == .swap ? 0.25 : 0, y: spec.key == .swap ? -1.2 : 1.3)
+                .offset(x: spec.key == .swap ? 0.25 : 0, y: Self.faceOffset(spec.key))
+        }
+    }
+
+    /// How far down a key-face legend sits. A raised power makes its line taller, which would
+    /// push the base below the line the plain legends stand on, so those are lifted back onto it.
+    private static func faceOffset(_ key: Key) -> CGFloat {
+        switch key {
+        case .swap: -1.2
+        case .ex, .tenx, .yx: 0.3
+        default: 1.3
         }
     }
 
     private var plainSize: CGFloat {
         // The exchange key's legend is a little larger than the other variable legends.
         if spec.key == .swap { return 16.5 }
-        if spec.label.contains("{") { return 15.5 }
+        if spec.label.contains("{") || spec.label.contains("«") { return 15.5 }
         return spec.label.count > 1 ? 17.5 : 20.5
     }
 }
