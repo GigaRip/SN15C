@@ -13,6 +13,9 @@ import Foundation
 ///
 /// Legend strings use a little markup: `{x}` is an italic serif variable,
 /// `|I|` an upright serif letter, `[n]` a subscript,
+/// `‹x›` an italic serif variable as tall as the capitals beside it,
+/// `«x»` a heavier, sturdier italic variable for a key face,
+/// a thin space (U+2009) or hair space (U+200A) a small fixed gap,
 /// and `<x>` an italic serif superscript.
 struct KeySpec: Identifiable {
     let key: Key
@@ -57,7 +60,7 @@ enum KeyLayout {
         KeySpec(.d7, "7", f: "FIX", g: "DEG", row: 0, col: 6),
         KeySpec(.d8, "8", f: "SCI", g: "RAD", row: 0, col: 7),
         KeySpec(.d9, "9", f: "ENG", g: "GRD", row: 0, col: 8),
-        KeySpec(.divide, "÷", f: "SOLVE", g: "{x}≤{y}", row: 0, col: 9),
+        KeySpec(.divide, "÷", f: "SOLVE", g: "‹x›≤‹y›", row: 0, col: 9),
 
         KeySpec(.sst, "SST", f: "LBL", g: "BST", row: 1, col: 0),
         KeySpec(.gto, "GTO", f: "HYP", g: "HYP⁻¹", row: 1, col: 1),
@@ -68,14 +71,14 @@ enum KeyLayout {
         KeySpec(.d4, "4", f: "{x}≷", g: "SF", row: 1, col: 6),
         KeySpec(.d5, "5", f: "DSE", g: "CF", row: 1, col: 7),
         KeySpec(.d6, "6", f: "ISG", g: "F?", row: 1, col: 8),
-        KeySpec(.multiply, "×", f: "∫[xy]", g: "{x}=0", row: 1, col: 9),
+        KeySpec(.multiply, "×", f: "∫[xy]", g: "‹x›=0", row: 1, col: 9),
 
         KeySpec(.rs, "R/S", f: "PSE", g: "P/R", row: 2, col: 0),
         KeySpec(.gsb, "GSB", f: "Σ", g: "RTN", row: 2, col: 1),
         KeySpec(.rollDown, "R↓", f: "PRGM", g: "R↑", row: 2, col: 2),
-        KeySpec(.swap, "{x}≷{y}", f: "REG", g: "RND", row: 2, col: 3),
-        KeySpec(.bsp, "←", f: "PREFIX", g: "CL{x}", row: 2, col: 4),
-        KeySpec(.enter, "ENTER", f: "RAN #", g: "LST{x}", row: 2, col: 5),
+        KeySpec(.swap, "«x»≷«y»", f: "REG", g: "RND", row: 2, col: 3),
+        KeySpec(.bsp, "←", f: "PREFIX", g: "CL\u{200A}‹x›", row: 2, col: 4),
+        KeySpec(.enter, "ENTER", f: "RAN #", g: "LST\u{200A}‹x›", row: 2, col: 5),
         KeySpec(.d1, "1", f: "→R", g: "→P", row: 2, col: 6),
         KeySpec(.d2, "2", f: "→H.MS", g: "→H", row: 2, col: 7),
         KeySpec(.d3, "3", f: "→RAD", g: "→DEG", row: 2, col: 8),
@@ -86,10 +89,10 @@ enum KeyLayout {
         KeySpec(.shiftG, "g", row: 3, col: 2),
         KeySpec(.sto, "STO", f: "FRAC", g: "INT", row: 3, col: 3),
         KeySpec(.rcl, "RCL", f: "USER", g: "MEM", row: 3, col: 4),
-        KeySpec(.d0, "0", f: "{x}!", g: "{x̄}", row: 3, col: 6),
-        KeySpec(.dot, "•", f: "{ŷ},{r}", g: "{s}", row: 3, col: 7),
+        KeySpec(.d0, "0", f: "{x}\u{2009}!", g: "{x̄}", row: 3, col: 6),
+        KeySpec(.dot, "•", f: "{ŷ}\u{200A},\u{200A}{r}", g: "s", row: 3, col: 7),
         KeySpec(.sigmaPlus, "Σ+", f: "L.R.", g: "Σ−", row: 3, col: 8),
-        KeySpec(.add, "+", f: "P{y},{x}", g: "C{y},{x}", row: 3, col: 9),
+        KeySpec(.add, "+", f: "P\u{2009}{y}\u{200A},\u{200A}{x}", g: "C\u{200A}{y}\u{200A},\u{200A}{x}", row: 3, col: 9),
     ]
 
     static let groups: [KeyGroup] = [

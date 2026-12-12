@@ -42,6 +42,12 @@ enum Legend {
                 piece.font = .custom("TimesNewRomanPS-BoldItalicMT", size: size * 1.3)
             case "|":
                 piece.font = .custom("TimesNewRomanPSMT", size: size * 1.1)
+            case "«":
+                // The exchange key's letters are heavy and sturdy, with little contrast.
+                piece.font = .custom("Georgia-BoldItalic", size: size * 1.12)
+            case "‹":
+                // Large enough that the lowercase letter stands as tall as a capital of the legend.
+                piece.font = .custom("TimesNewRomanPS-BoldItalicMT", size: size * 1.64)
             case "<":
                 piece.font = .custom("TimesNewRomanPS-BoldItalicMT", size: size * 0.95)
                 piece.baselineOffset = size * 0.34
@@ -56,17 +62,67 @@ enum Legend {
             run = ""
         }
 
+        var previous: Character = " "
         for character in markup {
+            defer { previous = character }
             switch character {
-            case "{", "[", "<":
+            case "+" where previous == "Σ", "−" where previous == "Σ":
+                // The sign after a sigma is larger than the font's and centred on the sigma's height.
                 flush()
+                var sign = AttributedString(String(character))
+                sign.font = .custom(weight.fontName, size: size * 1.25)
+                sign.baselineOffset = size * 0.07
+                sign.kern = tracking
+                result += sign
+            case "{", "[", "<", "‹", "«":
+                flush()
+                if character == "<" {
+                    // A sliver of space, so the superscript stands clear of what it is raised from.
+                    var gap = AttributedString(" ")
+                    gap.font = .custom(weight.fontName, size: size * 0.35)
+                    result += gap
+                }
                 style = character
-            case "}", "]", ">":
+            case "}", "]", ">", "›", "»":
                 flush()
                 style = " "
             case "|":
                 flush()
                 style = style == "|" ? " " : "|"
+            case "²":
+                // The font's own superscript two is small, so a raised 2 at a larger size stands in.
+                flush()
+                var two = AttributedString("2")
+                two.font = .custom(weight.fontName, size: size * 0.74)
+                two.baselineOffset = size * 0.38
+                result += two
+            case "⁻", "¹":
+                // The font's own superscripts are too small and light to read, so a raised minus
+                // and 1 at a larger size stand in, after a sliver of space.
+                flush()
+                if character == "⁻" {
+                    var gap = AttributedString(" ")
+                    gap.font = .custom(weight.fontName, size: size * 0.44)
+                    result += gap
+                }
+                var raised = AttributedString(character == "⁻" ? "−" : "1")
+                raised.font = .custom(weight.fontName, size: size * 0.80)
+                raised.baselineOffset = size * 0.30
+                result += raised
+            case "π":
+                // The sans fonts' π is small and thin. The original's is broad, with a curved bar,
+                // which an upright serif gives, set as tall as the capitals beside it.
+                flush()
+                var pi = AttributedString("π")
+                pi.font = .custom("TimesNewRomanPSMT", size: size * 1.75)
+                result += pi
+            case "\u{2009}", "\u{200A}":
+                // A thin space and a hair space. Fonts disagree about how wide these are, so each is
+                // an ordinary space set small: about a quarter and an eighth of the legend's size.
+                flush()
+                var gap = AttributedString(" ")
+                gap.font = .custom(weight.fontName, size: size * (character == "\u{2009}" ? 0.88 : 0.44))
+                result += gap
             default:
                 run.append(character)
             }
@@ -92,6 +148,11 @@ struct LegendText: View {
         case arrow(up: Bool)
         case radical(String)
         case integral(upper: String, lower: String)
+        case hattedY
+        case barredX
+        case lessOrEqual
+        case reciprocal
+        case equals
     }
 
     private var pieces: [Piece] {
@@ -108,9 +169,20 @@ struct LegendText: View {
             case "≷":
                 flush()
                 result.append(.exchange)
+            case "≤":
+                flush()
+                result.append(.lessOrEqual)
+            case "=":
+                flush()
+                result.append(.equals)
             case "↓", "↑":
                 flush()
                 result.append(.arrow(up: character == "↑"))
+            case "1" where rest.first == "/":
+                // One over: a raised 1 against a long slash, as the original draws it.
+                flush()
+                result.append(.reciprocal)
+                rest = rest.dropFirst()
             case "√":
                 flush()
                 // The radical covers the group that follows it.
@@ -120,6 +192,16 @@ struct LegendText: View {
                 } else {
                     result.append(.radical(""))
                 }
+            case "{" where rest.hasPrefix("x\u{0304}}"):
+                // The font's macron is narrower than the letter, so the bar is drawn.
+                flush()
+                result.append(.barredX)
+                rest = rest.dropFirst(2)
+            case "{" where rest.hasPrefix("ŷ}"):
+                // The font's circumflex is narrow and close to the letter, so the hat is drawn.
+                flush()
+                result.append(.hattedY)
+                rest = rest.dropFirst(2)
             case "∫":
                 // The sign takes the two limits that follow it in brackets.
                 if rest.first == "[", let close = rest.firstIndex(of: "]"),
@@ -145,42 +227,156 @@ struct LegendText: View {
             ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
                 switch piece {
                 case .text(let text):
-                    Text(Legend.text(text, size: size, weight: weight, tracking: tracking))
+                    // The zero of a comparison is set a size up, to hold its own beside the tall x.
+                    let zero = text == "0" && markup.contains("‹")
+                    Text(Legend.text(text, size: zero ? size * 1.14 : size, weight: weight, tracking: tracking))
                 case .exchange:
+                    // Between a key face's heavy letters the sign is heavier and more compact.
+                    let heavy = markup.contains("«")
                     ExchangeGlyph()
-                        .stroke(.foreground, style: StrokeStyle(lineWidth: size * 0.085, lineJoin: .miter))
-                        .frame(width: size * 0.46, height: size * 0.80)
-                        .padding(.horizontal, size * 0.10)
+                        .stroke(.foreground, style: StrokeStyle(lineWidth: size * (heavy ? 0.115 : 0.085), lineJoin: .miter))
+                        .frame(width: size * (heavy ? 0.42 : 0.46), height: size * (heavy ? 0.60 : 0.80))
+                        .padding(.leading, size * 0.10)
+                        .padding(.trailing, size * 0.10 + (heavy ? 0.5 : 0))
                         .alignmentGuide(.firstTextBaseline) { $0[.bottom] - size * 0.04 }
+                case .lessOrEqual:
+                    // The original's sign has a slanted lower bar and light strokes, which no system
+                    // font's has. It stands on the baseline, about as wide as the x beside it.
+                    LessOrEqualGlyph()
+                        .stroke(.foreground, style: StrokeStyle(lineWidth: size * 0.11, lineJoin: .miter))
+                        .frame(width: size * 0.64, height: size * 0.68)
+                        // More room on the right, where the tail of an italic letter leans in.
+                        .padding(.leading, size * 0.12)
+                        .padding(.trailing, size * 0.22)
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + size * 0.02 }
+                case .equals:
+                    // Drawn to match the less-or-equal sign: light strokes, with air on each side,
+                    // centred on the height of the tall variable beside it.
+                    EqualsGlyph()
+                        .stroke(.foreground, style: StrokeStyle(lineWidth: size * 0.11))
+                        .frame(width: size * 0.64, height: size * 0.50)
+                        .padding(.leading, size * 0.08)
+                        .padding(.trailing, size * 0.25)
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + size * 0.12 }
                 case .arrow(let up):
                     ArrowGlyph(up: up)
                         .fill(.foreground)
-                        .frame(width: size * 0.50, height: size * 0.72)
+                        // A point reads shorter than a flat top, so the upward arrow is drawn a little
+                        // taller than a capital to look the same height as the one beside it.
+                        // The downward arrow, on a key face, has a broader head and stands as tall
+                        // as the capital beside it.
+                        .frame(width: size * (up ? 0.50 : 0.60), height: size * (up ? 0.79 : 0.75))
                         .padding(.leading, size * 0.08)
+                case .reciprocal:
+                    Text(Legend.text("1", size: size * 0.96, weight: weight))
+                        .baselineOffset(size * 0.17)
+                    SlashGlyph()
+                        .stroke(.foreground, style: StrokeStyle(lineWidth: size * 0.12))
+                        .frame(width: size * 0.42, height: size * 1.06)
+                        .padding(.leading, -size * 0.06)
+                        .padding(.trailing, -size * 0.04)
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] - size * 0.14 }
                 case .radical(let text):
                     Text(Legend.text(text, size: size, weight: weight, tracking: tracking))
-                        .padding(.leading, size * 0.50)
-                        .padding(.trailing, size * 0.04)
+                        .padding(.leading, size * 0.56)
+                        .padding(.trailing, size * 0.16)
                         .overlay(
                             RadicalGlyph()
-                                .stroke(.foreground, style: StrokeStyle(lineWidth: size * 0.075, lineJoin: .miter)))
+                                .stroke(.foreground, style: StrokeStyle(lineWidth: size * 0.11, lineJoin: .miter))
+                                // The bar runs half a point past the legend's own width, which moves its
+                                // tick right without shifting the letter the legend is centred on.
+                                .padding(.trailing, -0.5))
+                case .barredX:
+                    // A bar as wide as the x, standing clear of it.
+                    Text(Legend.text("{x}", size: size, weight: weight, tracking: tracking))
+                        .overlay(alignment: .topLeading) {
+                            Rectangle()
+                                .fill(.foreground)
+                                .frame(width: size * 0.78, height: size * 0.10)
+                                .offset(x: -size * 0.01, y: size * 0.26)
+                        }
+                case .hattedY:
+                    // A hat as wide as the top of the y, standing clear of it.
+                    Text(Legend.text("{y}", size: size, weight: weight, tracking: tracking))
+                        .overlay(alignment: .topLeading) {
+                            HatGlyph()
+                                .stroke(.foreground, style: StrokeStyle(lineWidth: size * 0.085, lineCap: .round))
+                                .frame(width: size * 0.62, height: size * 0.17)
+                                .offset(x: size * 0.11, y: size * 0.18)
+                        }
                 case .integral(let upper, let lower):
+                    // The sign and its limits together are set a little larger than the other gold legends.
+                    let scaled = size * 1.14
                     // The limits are an overlay, so they may stand taller than the line without moving it.
-                    let limitSize = size * 0.66
-                    Text(Legend.text("∫", size: size * 1.15, weight: weight))
-                        .padding(.trailing, size * 0.62)
+                    let limitSize = scaled * 0.66
+                    // The sign leans to the right, as the original's does, about its own middle.
+                    Text(Legend.text("∫", size: scaled * 1.15, weight: weight))
+                        .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.24, d: 1, tx: scaled * 0.17, ty: 0))
+                        .padding(.trailing, scaled * 0.70)
                         .overlay(alignment: .trailing) {
                             VStack(alignment: .leading, spacing: -limitSize * 0.34) {
                                 Text(Legend.text(upper, size: limitSize, weight: weight))
                                 Text(Legend.text(lower, size: limitSize, weight: weight))
                             }
                             .fixedSize()
-                            .frame(width: size * 0.62, alignment: .leading)
-                            .offset(y: -size * 0.02)
+                            .frame(width: scaled * 0.62, alignment: .leading)
+                            .offset(y: -scaled * 0.02)
                         }
                 }
             }
         }
+    }
+}
+
+/// The hat over ŷ: a shallow arch.
+private struct HatGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.midX, y: rect.minY),
+            control: CGPoint(x: rect.minX + rect.width * 0.30, y: rect.minY + rect.height * 0.15))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.maxX, y: rect.maxY),
+            control: CGPoint(x: rect.maxX - rect.width * 0.30, y: rect.minY + rect.height * 0.15))
+        return path
+    }
+}
+
+/// Less than or equal, with the lower bar slanted to run parallel to the lower arm.
+private struct LessOrEqualGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        let h = rect.height
+        var path = Path()
+        path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + h * 0.35))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + h * 0.70))
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY + h * 0.65))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        return path
+    }
+}
+
+/// An equals sign in the same light strokes as the less-or-equal sign.
+private struct EqualsGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for level in [0.27, 0.73] {
+            let y = rect.minY + rect.height * level
+            path.move(to: CGPoint(x: rect.minX, y: y))
+            path.addLine(to: CGPoint(x: rect.maxX, y: y))
+        }
+        return path
+    }
+}
+
+/// The slash of one over x: a long thin stroke from lower left to upper right.
+private struct SlashGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        return path
     }
 }
 
@@ -204,7 +400,7 @@ private struct ArrowGlyph: Shape {
     let up: Bool
 
     func path(in rect: CGRect) -> Path {
-        let stem = rect.width * 0.34
+        let stem = rect.width * (up ? 0.34 : 0.30)
         let neck = rect.height * 0.46  // where the head meets the stem, measured from the tail
         var path = Path()
         path.addLines([
@@ -228,14 +424,16 @@ private struct ArrowGlyph: Shape {
 private struct RadicalGlyph: Shape {
     func path(in rect: CGRect) -> Path {
         let h = rect.height
-        let bar = rect.minY + h * 0.27
-        let foot = rect.minY + h * 0.80
+        let bar = rect.minY + h * 0.235
+        let foot = rect.minY + h * 0.81
+        // One line of even weight: down to the foot with no lead-in, up to the bar, along it
+        // past the letter, and a short tick down at its end, as the original's has.
         var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY + h * 0.58))
-        path.addLine(to: CGPoint(x: rect.minX + h * 0.09, y: rect.minY + h * 0.54))
-        path.addLine(to: CGPoint(x: rect.minX + h * 0.19, y: foot))
-        path.addLine(to: CGPoint(x: rect.minX + h * 0.34, y: bar))
+        path.move(to: CGPoint(x: rect.minX + h * 0.02, y: rect.minY + h * 0.52))
+        path.addLine(to: CGPoint(x: rect.minX + h * 0.15, y: foot))
+        path.addLine(to: CGPoint(x: rect.minX + h * 0.33, y: bar))
         path.addLine(to: CGPoint(x: rect.maxX, y: bar))
+        path.addLine(to: CGPoint(x: rect.maxX, y: bar + h * 0.13))
         return path
     }
 }
@@ -381,11 +579,17 @@ private struct KeyCapStyle: ButtonStyle {
                     LinearGradient(
                         colors: [colors.frontTop, colors.frontBottom], startPoint: .top, endPoint: .bottom)
                     if let gLabel = spec.gLabel {
-                        LegendText(markup: gLabel, size: 10.5, weight: .bold, tracking: 0.7)
+                        // A lone lowercase s looks small beside the capitals, so it is set a size up.
+                        LegendText(markup: gLabel, size: gLabel == "s" ? 12.5 : 10.5, weight: .bold, tracking: 0.7)
                             .foregroundStyle(Palette.blue)
                             .fixedSize()
-                            // Capitals sit above the middle of their line box.
-                            .offset(y: 1.5)
+                            // Capitals sit above the middle of their line box. The π, a larger
+                            // serif letter, sits low in its own, so it is raised to stand on the
+                            // capitals' baseline, where it is as tall as they are.
+                            // A legend with a serif variable has a taller line box, which would
+                            // set it two points lower than the rest, so it is raised by as much.
+                            .offset(y: gLabel == "π" ? -2 : gLabel.contains("‹") ? -1.5
+                                : gLabel.contains("{") ? -0.5 : gLabel == "s" ? 0.5 : 1.5)
                     }
                 }
                 .frame(height: Self.frontHeight)
@@ -410,8 +614,20 @@ private struct KeyCapStyle: ButtonStyle {
             Text(Legend.text(spec.label, size: 17.5, weight: .medium))
                 .foregroundStyle(colors.legend)
                 .offset(y: spec.key == .shiftG ? -2.1 : 1.3)
-        case .add, .subtract, .multiply, .divide:
-            Text(Legend.text(spec.label, size: 21, weight: .bold))
+        case .divide:
+            // The font's sign has square dots. The original's are round.
+            DivideGlyph()
+                .fill(colors.legend)
+                .frame(width: 15, height: 14.6)
+                .offset(x: 0.5, y: 1.5)
+        case .multiply:
+            // Drawn to the plus sign's exact size and stroke width, which the font's sign lacks.
+            CrossGlyph(stroke: 3.9)
+                .fill(colors.legend)
+                .frame(width: 15, height: 15)
+                .offset(x: 0.5, y: 1.5)
+        case .add, .subtract:
+            Text(Legend.text(spec.label, size: 28, weight: .bold))
                 .foregroundStyle(colors.legend)
                 .offset(y: 1)
         default:
@@ -419,13 +635,47 @@ private struct KeyCapStyle: ButtonStyle {
                 .foregroundStyle(colors.legend)
                 .fixedSize()
                 // The bevel takes the top of the face, so nudge down to centre on what is left.
-                .offset(y: 1.3)
+                // The exchange key's extra half point before the y is taken wholly on the y's
+                // side, so the x and the sign stay on whole pixels. Its lowercase letters and
+                // the y's tail sit low, so it is raised to centre the whole.
+                .offset(x: spec.key == .swap ? 0.25 : 0, y: spec.key == .swap ? -1.2 : 1.3)
         }
     }
 
     private var plainSize: CGFloat {
+        // The exchange key's legend is a little larger than the other variable legends.
+        if spec.key == .swap { return 16.5 }
         if spec.label.contains("{") { return 15.5 }
         return spec.label.count > 1 ? 17.5 : 20.5
+    }
+}
+
+/// The multiplication sign: two square-ended diagonal bars that just fill the frame.
+private struct CrossGlyph: Shape {
+    let stroke: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        // A square-ended diagonal bar reaches past its ends by this much on each axis.
+        let inset = stroke / (2 * 2.squareRoot())
+        var arms = Path()
+        arms.move(to: CGPoint(x: rect.minX + inset, y: rect.minY + inset))
+        arms.addLine(to: CGPoint(x: rect.maxX - inset, y: rect.maxY - inset))
+        arms.move(to: CGPoint(x: rect.maxX - inset, y: rect.minY + inset))
+        arms.addLine(to: CGPoint(x: rect.minX + inset, y: rect.maxY - inset))
+        return arms.strokedPath(StrokeStyle(lineWidth: stroke))
+    }
+}
+
+/// The division sign: a bar with a round dot above and below.
+private struct DivideGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        let bar = rect.height * 0.25
+        let dot = rect.height * 0.33
+        var path = Path()
+        path.addRect(CGRect(x: rect.minX, y: rect.midY - bar / 2, width: rect.width, height: bar))
+        path.addEllipse(in: CGRect(x: rect.midX - dot / 2, y: rect.minY, width: dot, height: dot))
+        path.addEllipse(in: CGRect(x: rect.midX - dot / 2, y: rect.maxY - dot, width: dot, height: dot))
+        return path
     }
 }
 
