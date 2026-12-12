@@ -79,6 +79,7 @@ enum Legend {
 /// A legend laid out from markup. Besides the text styles handled by `Legend.text`,
 /// three symbols are drawn as shapes because no system font has the Voyager forms:
 /// `≷` (exchange), `↓` / `↑` (solid arrows) and `√{x}` (a radical with its bar).
+/// `∫[xy]` is an integral sign with its limits stacked beside it, the upper one first.
 struct LegendText: View {
     let markup: String
     let size: CGFloat
@@ -90,6 +91,7 @@ struct LegendText: View {
         case exchange
         case arrow(up: Bool)
         case radical(String)
+        case integral(upper: String, lower: String)
     }
 
     private var pieces: [Piece] {
@@ -117,6 +119,18 @@ struct LegendText: View {
                     rest = rest[rest.index(after: close)...]
                 } else {
                     result.append(.radical(""))
+                }
+            case "∫":
+                // The sign takes the two limits that follow it in brackets.
+                if rest.first == "[", let close = rest.firstIndex(of: "]"),
+                    rest.distance(from: rest.startIndex, to: close) == 3
+                {
+                    flush()
+                    let limits = rest[rest.index(after: rest.startIndex)..<close]
+                    result.append(.integral(upper: String(limits.prefix(1)), lower: String(limits.suffix(1))))
+                    rest = rest[rest.index(after: close)...]
+                } else {
+                    run.append(character)
                 }
             default:
                 run.append(character)
@@ -150,6 +164,20 @@ struct LegendText: View {
                         .overlay(
                             RadicalGlyph()
                                 .stroke(.foreground, style: StrokeStyle(lineWidth: size * 0.075, lineJoin: .miter)))
+                case .integral(let upper, let lower):
+                    // The limits are an overlay, so they may stand taller than the line without moving it.
+                    let limitSize = size * 0.66
+                    Text(Legend.text("∫", size: size * 1.15, weight: weight))
+                        .padding(.trailing, size * 0.62)
+                        .overlay(alignment: .trailing) {
+                            VStack(alignment: .leading, spacing: -limitSize * 0.34) {
+                                Text(Legend.text(upper, size: limitSize, weight: weight))
+                                Text(Legend.text(lower, size: limitSize, weight: weight))
+                            }
+                            .fixedSize()
+                            .frame(width: size * 0.62, alignment: .leading)
+                            .offset(y: -size * 0.02)
+                        }
                 }
             }
         }
