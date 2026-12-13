@@ -86,7 +86,7 @@ What is left out or unchecked:
 
 - The self-tests (ON ×, ON ÷) and the low-battery indicator are left out.
 - SOLVE inside ∫ and ∫ inside SOLVE agree on the 184 sequences the simulated firmware finished. Another 16 ran too long on it to compare.
-- A key pressed while SOLVE or ∫ runs was compared at 210 moments in seven runs, with eight things done next at each; a stop in the middle of a function agrees, and so does what follows. No two presses in one run were tried.
+- A key pressed while a program runs was compared at 420 moments in fourteen programs, eight of them SOLVE or ∫, with thirteen things done next at each, a second stop among them. All 5,227 cases that the simulated firmware finished agree, and the two stop before the same program lines. Another 233 ran too long on it to compare.
 - None of it has been tried against a real HP-15C, only against its firmware.
 
 ## Layout

@@ -536,6 +536,36 @@ struct Machine {
         stopAndResume(program: Self.solveInIntegral, start: "f 7 2 1 ENTER 4 f * A")
     }
 
+    @Test func aLoopOfNumbersStoppedAnywhereResumes() {
+        // The stops fall among digit, EEX and CHS lines, and after ENTER and CLx.
+        stopAndResume(
+            program: "g R/S f SST A 14 STO 0 f SST B 12 ENTER 3.4 EEX 2 + g bsp 56 CHS ENTER f 5 0 GTO B g GSB g R/S",
+            start: "GSB A")
+    }
+
+    @Test func subroutinesStoppedAnywhereResume() {
+        stopAndResume(
+            program: "g R/S f SST A 10 STO 0 0 f SST B GSB C f 5 0 GTO B g GSB f SST C 1 GSB D + g GSB f SST D 23 ENTER + g GSB g R/S",
+            start: "GSB A")
+    }
+
+    @Test func aKeyPressedInTheMiddleOfANumberLetsItFinish() {
+        var m = Machine()
+        // LBL A, 1, 2, ENTER, 3, RTN.
+        m.press("g R/S f SST A 1 2 ENTER 3 g GSB g R/S")
+        m.calculator.press(.gsb)
+        m.calculator.press(.sqrt)
+        while !m.calculator.entering { m.calculator.step() }
+        // The program has keyed in the 1. The 2 and the ENTER that ends the number run
+        // before it stops, so it stops on line 005.
+        m.calculator.press(.rs)
+        #expect(!m.calculator.running)
+        #expect(m.display == "12.0000")
+        #expect(m.calculator.pc == 5)
+        #expect(m.press("R/S") == "3.0000")
+        #expect(m.press("x<>y") == "12.0000")
+    }
+
     @Test func singleStepHandsOneSampleBackAndStops() {
         var m = Machine()
         // x² − 2 with an R/S in it, so that SOLVE stops on its first sample.
