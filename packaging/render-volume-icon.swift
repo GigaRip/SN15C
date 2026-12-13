@@ -30,9 +30,6 @@ guard FileManager.default.fileExists(atPath: appPath) else {
 	FileHandle.standardError.write(Data("error: no app at \(appPath)\n".utf8))
 	exit(1)
 }
-let icon = NSWorkspace.shared.icon(forFile: appPath)
-
-// Every image an .iconset holds, named the way iconutil expects.
 let images: [(name: String, pixels: Int)] = [
 	("icon_16x16", 16), ("icon_16x16@2x", 32),
 	("icon_32x32", 32), ("icon_32x32@2x", 64),
@@ -41,13 +38,13 @@ let images: [(name: String, pixels: Int)] = [
 	("icon_512x512", 512), ("icon_512x512@2x", 1024),
 ]
 
-try FileManager.default.createDirectory(atPath: iconsetPath, withIntermediateDirectories: true)
-for image in images {
+/// A bitmap of the given size with `draw` drawn into it.
+func bitmap(pixels: Int, draw: (NSRect) -> Void) -> NSBitmapImageRep {
 	guard
 		let bitmap = NSBitmapImageRep(
 			bitmapDataPlanes: nil,
-			pixelsWide: image.pixels,
-			pixelsHigh: image.pixels,
+			pixelsWide: pixels,
+			pixelsHigh: pixels,
 			bitsPerSample: 8,
 			samplesPerPixel: 4,
 			hasAlpha: true,
@@ -57,21 +54,71 @@ for image in images {
 			bitsPerPixel: 0
 		)
 	else {
-		FileHandle.standardError.write(Data("error: could not make a \(image.pixels)-pixel bitmap\n".utf8))
+		FileHandle.standardError.write(Data("error: could not make a \(pixels)-pixel bitmap\n".utf8))
 		exit(1)
 	}
-
-	// Drawing at each pixel size lets NSImage pick the representation macOS made for that size.
 	NSGraphicsContext.saveGraphicsState()
 	NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-	icon.draw(
-		in: NSRect(x: 0, y: 0, width: image.pixels, height: image.pixels),
-		from: .zero,
-		operation: .copy,
-		fraction: 1
-	)
+	draw(NSRect(x: 0, y: 0, width: pixels, height: pixels))
 	NSGraphicsContext.restoreGraphicsState()
+	return bitmap
+}
 
+/// How far apart two bitmaps are once both are shrunk to a thumbnail: the mean difference
+/// of their bytes, from 0 for the same picture to 255.
+func difference(_ first: NSBitmapImageRep, _ second: NSBitmapImageRep) -> Double {
+	let side = 48
+	let thumbnails = [first, second].map { source in
+		bitmap(pixels: side) { rect in
+			source.draw(
+				in: rect, from: .zero, operation: .copy, fraction: 1, respectFlipped: false,
+				hints: [.interpolation: NSImageInterpolation.high]
+			)
+		}
+	}
+	guard let a = thumbnails[0].bitmapData, let b = thumbnails[1].bitmapData else { return 255 }
+	var total = 0
+	for row in 0..<side {
+		for byte in 0..<(side * 4) {
+			let offset = row * thumbnails[0].bytesPerRow + byte
+			total += abs(Int(a[offset]) - Int(b[offset]))
+		}
+	}
+	return Double(total) / Double(side * side * 4)
+}
+
+// macOS draws an app's larger icons in the background, and for an app built moments ago
+// it can hand back its blank placeholder at one size while the others are ready. Every
+// size shows the same picture, so each is checked against the smallest, and the icon is
+// asked for again until they all agree.
+var rendered: [NSBitmapImageRep] = []
+var worst = 0.0
+let attempts = 20
+for attempt in 1...attempts {
+	let icon = NSWorkspace.shared.icon(forFile: appPath)
+	// Drawing at each pixel size lets NSImage pick the representation macOS made for that size.
+	rendered = images.map { image in
+		bitmap(pixels: image.pixels) { rect in
+			icon.draw(in: rect, from: .zero, operation: .copy, fraction: 1)
+		}
+	}
+	// The 128-pixel icon is the yardstick: big enough to compare, and always ready. Measured
+	// this way the real icon's larger sizes differ from it by under 10, the placeholder by 80.
+	let yardstick = rendered[4]
+	worst = rendered.dropFirst(4).map { difference($0, yardstick) }.max() ?? 0
+	if worst < 30 { break }
+	if attempt == attempts {
+		FileHandle.standardError.write(
+			Data("error: macOS did not give every size of the app's icon (difference \(worst))\n".utf8)
+		)
+		exit(1)
+	}
+	FileHandle.standardError.write(Data("    the app's icon is not ready; asking again (\(attempt))\n".utf8))
+	Thread.sleep(forTimeInterval: 1)
+}
+
+try FileManager.default.createDirectory(atPath: iconsetPath, withIntermediateDirectories: true)
+for (image, bitmap) in zip(images, rendered) {
 	guard let png = bitmap.representation(using: .png, properties: [:]) else {
 		FileHandle.standardError.write(Data("error: could not encode \(image.name).png\n".utf8))
 		exit(1)
