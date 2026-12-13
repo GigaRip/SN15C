@@ -72,8 +72,9 @@ struct LCDView: View {
     /// Annunciator labels with their left edge in millimetres from the first digit.
     private var annunciators: [(label: String, on: Bool, x: CGFloat)] {
         [
-            ("USER", lcd.user, 2.2), ("f", lcd.f, 11.05), ("g", lcd.g, 14.45), ("G", lcd.grad, 28.25),
-            ("RAD", lcd.rad || lcd.grad, 29.9), ("C", lcd.complex, 43.15), ("PRGM", lcd.prgm, 47.15),
+            ("USER", lcd.user, 2.2), ("f", lcd.f, 11.05), ("g", lcd.g, 14.45),
+            ("BEGIN", lcd.begin, 17.9), ("G", lcd.grad, 28.25),
+            ("RAD", lcd.rad || lcd.grad, 29.9), ("D.MY", lcd.dmy, 35.25), ("C", lcd.complex, 43.15), ("PRGM", lcd.prgm, 47.15),
         ]
     }
 

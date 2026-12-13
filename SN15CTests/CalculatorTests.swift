@@ -926,3 +926,50 @@ struct Machine {
     }
 }
 
+/// ON `×`, the self-test, which ends with everything on the glass lit.
+struct SelfTestTests {
+    /// Off, then ON held while `×` goes down, then both let go.
+    private func selfTested(_ calc: inout Calculator) {
+        calc.press(.on)
+        calc.keyDown(.on)
+        calc.keyDown(.multiply)
+        calc.keyUp()
+    }
+
+    @Test func onWithMultiplyLightsEverything() {
+        var calc = Calculator()
+        selfTested(&calc)
+        #expect(calc.lcd.text == "-8,8,8,8,8,8,8,8,8,8,")
+        #expect(calc.lcd == .everythingLit)
+        #expect(calc.lcd.begin && calc.lcd.dmy && calc.lcd.user && calc.lcd.prgm)
+    }
+
+    @Test func theNextKeyOnlyClearsIt() {
+        var calc = Calculator()
+        calc.press(.d7)
+        calc.press(.enter)
+        let before = calc.lcd
+        selfTested(&calc)
+        calc.press(.d5)
+        #expect(calc.lcd == before)
+        calc.press(.d5)
+        #expect(calc.lcd != before)
+    }
+
+    @Test func onSwitchesOffFromIt() {
+        var calc = Calculator()
+        selfTested(&calc)
+        calc.press(.on)
+        #expect(!calc.isOn)
+        calc.press(.on)
+        #expect(calc.lcd != .everythingLit)
+    }
+
+    @Test func multiplyWithoutOnHeldIsOrdinary() {
+        var calc = Calculator()
+        calc.press(.on)
+        calc.press(.on)
+        calc.press(.multiply)
+        #expect(calc.lcd != .everythingLit)
+    }
+}

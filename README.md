@@ -76,7 +76,7 @@ The window has no title bar:
 
 A key held down on the keyboard behaves as it does when held with the mouse.
 
-To show numbers as `1.234,50` rather than `1,234.50`, switch the calculator off, then hold ON down with the mouse, press `.` on the keyboard and keep it down, let go of ON, and let go of `.`. The same again switches back. To reset Continuous Memory, do the same with `-` in place of `.`: the display shows `Pr Error`.
+To show numbers as `1.234,50` rather than `1,234.50`, switch the calculator off, then hold ON down with the mouse, press `.` on the keyboard and keep it down, let go of ON, and let go of `.`. The same again switches back. To reset Continuous Memory, do the same with `-` in place of `.`: the display shows `Pr Error`. To light every segment and annunciator, as the self-test does, do the same with `*` (Shift with 8, or the keypad's) in place of `.`; any key clears it.
 
 ## Where it differs from the real machine
 
@@ -84,7 +84,7 @@ SN-15C has been compared with the HP-15C's own firmware, running in a simulator,
 
 What is left out or unchecked:
 
-- The self-tests (ON ×, ON ÷) and the low-battery indicator are left out.
+- ON × shows what the self-test ends on, every segment and annunciator lit, without testing anything. The keyboard test (ON ÷) and the low-battery indicator are left out.
 - SOLVE inside ∫ and ∫ inside SOLVE agree on the 184 sequences the simulated firmware finished. Another 16 ran too long on it to compare.
 - A key pressed while a program runs was compared at 420 moments in fourteen programs, eight of them SOLVE or ∫, with thirteen things done next at each, a second stop among them. All 5,227 cases that the simulated firmware finished agree, and the two stop before the same program lines. Another 233 ran too long on it to compare.
 - None of it has been tried against a real HP-15C, only against its firmware.

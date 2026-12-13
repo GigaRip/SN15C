@@ -100,6 +100,27 @@ struct LCD: Equatable {
     var grad = false
     var complex = false
     var prgm = false
+    /// On the glass, which all the Voyager calculators share, and lit only by the self-test.
+    var begin = false
+    var dmy = false
+
+    /// What the self-test ends on: every segment, comma and annunciator.
+    static var everythingLit: LCD {
+        var display = LCD()
+        display.cells[0].char = "-"
+        for index in 1..<cellCount {
+            display.cells[index] = Cell(char: "8", dot: false, comma: true)
+        }
+        display.user = true
+        display.f = true
+        display.g = true
+        display.begin = true
+        display.grad = true
+        display.dmy = true
+        display.complex = true
+        display.prgm = true
+        return display
+    }
 
     /// Plain-text rendering with surrounding blanks trimmed, such as `"-1.2346"` or `"A      2  3"`.
     var text: String {
@@ -229,6 +250,9 @@ struct Calculator: Codable, Equatable {
     /// Set while the ON press that switched the calculator on is still down: true until
     /// another key has been pressed with it, false after.
     var wakingWithOn: Bool?
+    /// Set by ON `×`, the self-test: every segment and annunciator shows until a key is
+    /// pressed. Optional so that states saved before it existed still load.
+    var selfTest: Bool?
 
     var complexMode: Bool { flags[Self.complexFlag] }
 
@@ -309,19 +333,27 @@ struct Calculator: Codable, Equatable {
             programMode = false
             flags[Self.overflowFlag] = false
             wakingWithOn = isOn
+            selfTest = nil
             return true
         }
         guard isOn else { return true }
         if wakingWithOn != nil {
             if wakingWithOn == true {
-                // ON `.` swaps the point and the comma, and ON `−` resets Continuous Memory.
+                // ON `.` swaps the point and the comma, ON `×` shows the self-test's
+                // display, and ON `−` resets Continuous Memory.
                 if key == .dot { marksSwapped.toggle() }
+                if key == .multiply { selfTest = true }
                 if key == .subtract {
                     self = Calculator()
                     powerError = true
                 }
             }
             wakingWithOn = false
+            return true
+        }
+        if selfTest == true {
+            // The key that ends the self-test's display does nothing else.
+            selfTest = nil
             return true
         }
         if powerError {
@@ -680,6 +712,7 @@ struct Calculator: Codable, Equatable {
         var display = LCD()
         // Switched on, the display stays blank until ON is let go.
         guard isOn, wakingWithOn == nil else { return display }
+        if selfTest == true { return .everythingLit }
         var shownLine: Int?
         if case .line(let line) = transient { shownLine = line }
         display.user = userMode

@@ -61,6 +61,7 @@ final class CalculatorModel {
             calculator.running = false
             calculator.pausing = false
             calculator.wakingWithOn = nil
+            calculator.selfTest = nil
             calculator.entryKeys = []
         } else {
             calculator = Calculator()
@@ -87,13 +88,19 @@ final class CalculatorModel {
         return true
     }
 
-    /// ON `.` and ON `−`: the calculator has just been switched on by an ON press that is
+    /// ON `.`, ON `×` and ON `−`: the calculator has just been switched on by an ON press that is
     /// still down, and the other key is down on the Mac keyboard. The keyboard is asked
     /// directly because key presses don't arrive while the mouse button is held on a key.
     private func takeKeyForOn() {
         guard calculator.wakingWithOn == true else { return }
         // Each key on the main keyboard, and on the keypad.
-        let candidates: [(key: Key, codes: [Int])] = [(.dot, [47, 65]), (.subtract, [27, 78])]
+        var candidates: [(key: Key, codes: [Int])] = [
+            (.dot, [47, 65]), (.subtract, [27, 78]), (.multiply, [67]),
+        ]
+        // On the main keyboard `*` is Shift with 8.
+        if CGEventSource.flagsState(.combinedSessionState).contains(.maskShift) {
+            candidates.append((.multiply, [28]))
+        }
         for candidate in candidates {
             let isDown = candidate.codes.contains {
                 CGEventSource.keyState(.combinedSessionState, key: CGKeyCode($0))
