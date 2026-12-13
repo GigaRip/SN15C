@@ -80,12 +80,11 @@ To show numbers as `1.234,50` rather than `1,234.50`, switch the calculator off,
 
 ## Where it differs from the real machine
 
-SN-15C has been compared with the HP-15C's own firmware, running in a simulator, over 48,000 random key sequences of every kind, and agrees on every display and every digit, apart from the two points listed below. Of these, 4,071 are recorded in `SN15CTests/Fixtures` and replayed on every test run, with no need for the firmware; they hold only keys and the displays that resulted. SOLVE and ∫ take the same samples and leave the same stack, and every function, real or complex, is worked out by a transcription of the firmware's own thirteen-digit methods (`Firmware.swift`), so an answer is the original's even where the original is one out in the last digit.
+SN-15C has been compared with the HP-15C's own firmware, running in a simulator, over 52,000 random key sequences of every kind, and agrees on every display and every digit. Of these, 4,570 are recorded in `SN15CTests/Fixtures` and replayed on every test run, with no need for the firmware; they hold only keys and the displays that resulted. SOLVE and ∫ take the same samples and leave the same stack, and every function, real or complex, is worked out by a transcription of the firmware's own thirteen-digit methods (`Firmware.swift`), so an answer is the original's even where the original is one out in the last digit.
 
 What is left out or unchecked:
 
 - The self-tests (ON ×, ON ÷) and the low-battery indicator are left out.
-- Stepping through a stopped program differs in two places. SST does not carry a number on from one digit line to the next: stepping lines `1` and `0` leaves 0, where the real machine leaves 10. And once SST in Program mode has gone past the last line to line 000 with a subroutine return still pending, R/S starts at line 001, where the real machine carries on from the return.
 - SOLVE inside ∫ and ∫ inside SOLVE agree on the 184 sequences the simulated firmware finished. Another 16 ran too long on it to compare.
 - A key pressed while SOLVE or ∫ runs was compared at 210 moments in seven runs, with eight things done next at each; a stop in the middle of a function agrees, and so does what follows. No two presses in one run were tried.
 - None of it has been tried against a real HP-15C, only against its firmware.

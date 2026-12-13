@@ -562,6 +562,81 @@ struct Machine {
         #expect(m.calculator.pc == 9)
     }
 
+    @Test func steppedDigitLinesMakeOneNumber() {
+        var m = Machine()
+        m.press("g R/S 1 2 ENTER 3 4 g R/S GTO CHS 000")
+        #expect(m.press("SST SST") == "12")
+        #expect(m.press("SST SST SST") == "34")
+        // A number keyed in by hand is carried on by a stepped digit line too.
+        #expect(m.press("GTO CHS 004 7 SST SST") == "734")
+    }
+
+    @Test func steppingPastTheLastLineGoesToLineZero() {
+        var m = Machine()
+        m.press("g R/S 1 2 ENTER 3 4 g R/S GTO CHS 000")
+        m.press("SST SST SST SST SST")
+        #expect(m.calculator.pc == 0)
+        // The next step starts a new number on line 001.
+        #expect(m.press("SST") == "1")
+        #expect(m.press("x<>y") == "34.0000")
+    }
+
+    @Test func runningFromTheLastSteppedLineStartsAtTheTop() {
+        var m = Machine()
+        // Leaving Program mode, the calculator is on the last line, 005.
+        m.press("g R/S 1 2 ENTER 3 4 g R/S")
+        #expect(m.press("SST R/S") == "34.0000")
+        #expect(m.press("Rdn Rdn") == "4.0000")
+    }
+
+    @Test func steppingOffTheEndOfASubroutineReturns() {
+        var m = Machine()
+        m.press("g R/S f SST A GSB B 5 g GSB f SST B 7 8 g R/S")
+        #expect(m.press("GTO A SST SST SST SST SST") == "78")
+        // The end of memory is the subroutine's RTN: the number ends and line 003 is next.
+        #expect(m.press("SST") == "5")
+        #expect(m.calculator.returnStack.isEmpty)
+        #expect(m.press("x<>y") == "78.0000")
+    }
+
+    @Test func runStopAtLineZeroTakesAPendingReturn() {
+        var m = Machine()
+        m.press("g R/S f SST A GSB B 5 g GSB f SST B R/S 7 g GSB g R/S")
+        m.press("f A")
+        // Stopped on line 007 inside B. BST in Program mode walks back to line 000,
+        // which keeps the return to line 003.
+        m.press("g R/S g SST g SST g SST g SST g SST g SST g SST g R/S")
+        #expect(m.calculator.pc == 0)
+        #expect(m.press("R/S") == "5.0000")
+        #expect(m.calculator.returnStack.isEmpty)
+    }
+
+    @Test func programModeGTODropsPendingReturns() {
+        var m = Machine()
+        m.press("g R/S f SST A GSB B 5 g GSB f SST B R/S 7 g GSB g R/S")
+        m.press("f A g R/S GTO CHS 000 g R/S")
+        #expect(m.calculator.returnStack.isEmpty)
+    }
+
+    @Test func aRunThatStopsPastTheLastLineIsAtLineZero() {
+        var m = Machine()
+        m.press("g R/S 7 g R/S")
+        #expect(m.press("R/S") == "7.0000")
+        #expect(m.calculator.pc == 0)
+    }
+
+    @Test func theEndOfMemoryEnablesStackLift() {
+        var m = Machine()
+        m.press("g R/S ENTER g R/S")
+        // ENTER leaves lift disabled, and the end of memory, like RTN, enables it again.
+        #expect(m.press("5 R/S 7 Rdn Rdn") == "5.0000")
+    }
+
+    @Test func clearProgramInRunModeEnablesStackLift() {
+        var m = Machine()
+        #expect(m.press("5 ENTER f Rdn 7 Rdn Rdn") == "5.0000")
+    }
+
     @Test func keyboardGTODropsPendingReturns() {
         var m = Machine()
         m.press("g R/S f SST A GSB B 5 g GSB f SST B R/S 7 g GSB f SST C 9 g GSB g R/S")

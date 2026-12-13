@@ -249,6 +249,7 @@ struct Calculator: Codable, Equatable {
         transient = nil
         switch heldAction {
         case .step:
+            leaveEndOfMemory()
             let line = pc == 0 ? 1 : pc
             var beginsSearch = false
             if line <= program.count {
@@ -265,10 +266,31 @@ struct Calculator: Codable, Equatable {
             // SST takes one line and stops, even where the line is SOLVE or ∫, or the RTN
             // that hands a sample back to one of them: the next sample waits at its label.
             running = false
-        case .run: running = true
+            // Past the last line is the end of memory, which shows as line 000.
+            if pc > program.count { pc = 0 }
+        case .run:
+            leaveEndOfMemory()
+            running = true
         case nil: break
         }
         heldAction = nil
+    }
+
+    /// SST or R/S at the end of memory, which is where line 000 is: the end is a return, so
+    /// digit entry ends and a pending return is taken before anything runs. With none
+    /// pending, line 001 is next.
+    private mutating func leaveEndOfMemory() {
+        guard pc == 0 || pc > program.count else { return }
+        endEntry()
+        if let pending = returnStack.last, pending >= 0 {
+            returnStack.removeLast()
+            pc = pending
+        } else if returnStack.isEmpty {
+            pc = 0
+        } else {
+            // A return to SOLVE or ∫, which the step itself makes.
+            pc = program.count + 1
+        }
     }
 
     /// The key goes down. Returns false if the key did nothing.
@@ -315,6 +337,7 @@ struct Calculator: Codable, Equatable {
         if running {
             // Any key halts a running program.
             running = false
+            if pc > program.count { pc = 0 }
             return true
         }
         return handle(key)
@@ -395,7 +418,7 @@ struct Calculator: Codable, Equatable {
                 resetProgramPosition()
                 pc = line
             case .sst:
-                endEntry()
+                // A stepped digit line carries on a number being keyed in.
                 transient = .line(nextLine)
                 heldAction = .step
             case .bst:
@@ -406,7 +429,9 @@ struct Calculator: Codable, Equatable {
                 endEntry()
                 programMode = true
             case .clearProgram:
+                // In Run mode this only goes to line 000, and enables stack lift.
                 endEntry()
+                enableLift()
                 resetProgramPosition()
             case .clearPrefix:
                 endEntry()
@@ -460,9 +485,14 @@ struct Calculator: Codable, Equatable {
 
     // MARK: - Stack
 
-    /// The line that will execute next: line 000 is only the top of memory, so from
-    /// there it is line 001, if there is one.
-    var nextLine: Int { pc == 0 && !program.isEmpty ? 1 : pc }
+    /// The line that will execute next. Line 000 is the end of memory as well as its top:
+    /// from there it is the line a pending return goes back to, or line 001 if there is
+    /// one. A return to SOLVE or ∫ shows as line 000.
+    var nextLine: Int {
+        guard pc == 0 || pc > program.count else { return pc }
+        if let pending = returnStack.last { return max(pending, 0) }
+        return program.isEmpty ? 0 : 1
+    }
 
     mutating func endEntry() {
         entering = false

@@ -60,7 +60,13 @@ extension Calculator {
             program = []
             resetProgramPosition()
         case .gotoLine(let line):
-            if line <= program.count { pc = line } else { error = 4 }
+            if line <= program.count {
+                // GTO drops pending returns in Program mode too.
+                resetProgramPosition()
+                pc = line
+            } else {
+                error = 4
+            }
         case .memory:
             transient = .text(memoryText)
         case .user:
@@ -102,7 +108,10 @@ extension Calculator {
         let line = pc
         do {
             guard pc <= program.count else {
-                // The end of memory acts as RTN.
+                // The end of memory acts as RTN, and like RTN it ends a number being keyed in
+                // and enables stack lift.
+                endEntry()
+                enableLift()
                 try returnFromSubroutine()
                 return
             }
@@ -118,6 +127,8 @@ extension Calculator {
             running = false
             entering = false
         }
+        // Stopped past the last line, the program is at the end of memory: line 000.
+        if !running, pc > program.count { pc = 0 }
     }
 
     /// RTN: back to the line after the GSB, or to SOLVE or ∫ if they made the call. With
