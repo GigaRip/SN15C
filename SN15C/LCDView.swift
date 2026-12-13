@@ -18,14 +18,16 @@ struct LCDView: View {
     let lcd: LCD
 
     private enum Metric {
-        /// Visible glass. The bezel shows more of it than the drawing's 57.06 × 12.50 active area:
-        /// about 2.5 mm more to the right of the last digit, and in proportion a little more
-        /// above and below.
-        static let viewWidth: CGFloat = 59.60
-        static let viewHeight: CGFloat = 13.06
-        /// Left edge of the first digit, and the top of the digit row.
-        static let firstDigitX: CGFloat = 3.82
-        static let digitTop: CGFloat = 3.59
+        /// Visible glass. The bezel shows more of it than the drawing's 57.06 × 12.50 active area.
+        /// Measured on a photograph of an HP-16C showing its self-test, there are 6.4 mm to the
+        /// left of the first digit, 3.9 mm to the right of the last, and more below the digits
+        /// than above them.
+        static let viewWidth: CGFloat = 62.20
+        static let viewHeight: CGFloat = 13.63
+        /// Left edge of the first digit, and the top of the digit row. The row sits above the
+        /// middle of the glass, as photographs of the original show, with the annunciators below.
+        static let firstDigitX: CGFloat = 6.40
+        static let digitTop: CGFloat = 3.24
         static let pitch: CGFloat = 5.40
         /// Digit bounding box including the lean.
         static let digitWidth: CGFloat = 3.28
@@ -40,8 +42,8 @@ struct LCDView: View {
         static let pointLift: CGFloat = 0.38
         /// The comma tail hangs this far below the digit baseline.
         static let tailDrop: CGFloat = 0.92
-        static let annunciatorBaseline: CGFloat = 11.91
-        static let annunciatorSize: CGFloat = 1.95
+        static let annunciatorBaseline: CGFloat = 11.19
+        static let annunciatorSize: CGFloat = 2.0
         static let shadowOffset: CGFloat = 0.16
     }
 
@@ -70,8 +72,8 @@ struct LCDView: View {
     /// Annunciator labels with their left edge in millimetres from the first digit.
     private var annunciators: [(label: String, on: Bool, x: CGFloat)] {
         [
-            ("USER", lcd.user, 0.2), ("f", lcd.f, 11.5), ("g", lcd.g, 15.2), ("G", lcd.grad, 28.6),
-            ("RAD", lcd.rad || lcd.grad, 30.3), ("C", lcd.complex, 43.8), ("PRGM", lcd.prgm, 46.2),
+            ("USER", lcd.user, 2.2), ("f", lcd.f, 11.05), ("g", lcd.g, 14.45), ("G", lcd.grad, 28.25),
+            ("RAD", lcd.rad || lcd.grad, 29.9), ("C", lcd.complex, 43.15), ("PRGM", lcd.prgm, 47.15),
         ]
     }
 
@@ -100,7 +102,7 @@ struct LCDView: View {
                 lit.applying(toView).offsetBy(dx: offset, dy: offset), with: .color(Self.shadow))
             context.fill(lit.applying(toView), with: .color(Self.ink))
 
-            let font = Font.custom("Helvetica-Bold", size: Metric.annunciatorSize * scale)
+            let font = Font.custom("HelveticaNeue-Medium", size: Metric.annunciatorSize * scale)
             for annunciator in annunciators where annunciator.on {
                 let point = CGPoint(
                     x: (Metric.firstDigitX + annunciator.x) * scale,
@@ -160,7 +162,7 @@ struct LCDView: View {
         let middle = Metric.digitTop + Metric.digitHeight / 2
         let lean = Metric.digitHeight / 2 * Metric.slant
         return Path(CGRect(
-            x: 0.75 + lean, y: middle - Metric.stroke / 2 + Metric.gap / 2,
+            x: 2.44 + lean, y: middle - Metric.stroke / 2 + Metric.gap / 2,
             width: 2.35, height: Metric.stroke - Metric.gap))
     }()
 
