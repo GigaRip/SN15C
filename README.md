@@ -78,6 +78,8 @@ A key held down on the keyboard behaves as it does when held with the mouse.
 
 To show numbers as `1.234,50` rather than `1,234.50`, switch the calculator off, then hold ON down with the mouse, press `.` on the keyboard and keep it down, let go of ON, and let go of `.`. The same again switches back. To reset Continuous Memory, do the same with `-` in place of `.`: the display shows `Pr Error`. To light every segment and annunciator, as the self-test does, do the same with `*` (Shift with 8, or the keypad's) in place of `.`; any key clears it.
 
+![The SN-15C showing its self-test display, with every segment and annunciator lit](Screenshots/self-test.png)
+
 ## Where it differs from the real machine
 
 SN-15C has been compared with the HP-15C's own firmware, running in a simulator, over 52,000 random key sequences of every kind, and agrees on every display and every digit. Of these, 4,570 are recorded in `SN15CTests/Fixtures` and replayed on every test run, with no need for the firmware; they hold only keys and the displays that resulted. SOLVE and ∫ take the same samples and leave the same stack, and every function, real or complex, is worked out by a transcription of the firmware's own thirteen-digit methods (`Firmware.swift`), so an answer is the original's even where the original is one out in the last digit.

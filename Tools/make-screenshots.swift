@@ -7,7 +7,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // -----------------------------------------------------------------------------
 
-// Renders the README screenshots: the front showing π, and the back.
+// Renders the README screenshots: the front showing π, the back, and the front showing
+// what the self-test ends on.
 // The images are PNGs with a transparent background around the calculator's rounded case.
 //
 // This file is compiled together with the app's own sources, all but the app entry point:
@@ -37,6 +38,12 @@ struct MakeScreenshots {
         // The back is drawn to fill whatever frame it is given, so give it the front's.
         let back = BackView().frame(width: size.width, height: size.height)
         try write(back, to: folder.appendingPathComponent("back.png"))
+
+        // ON `×`: every segment and annunciator on the glass.
+        var tested = Calculator()
+        tested.selfTest = true
+        let selfTest = CalculatorView(model: CalculatorModel(calculator: tested)).fixedSize()
+        try write(selfTest, to: folder.appendingPathComponent("self-test.png"))
     }
 
     /// Renders a view at Retina scale and returns its size in points.
