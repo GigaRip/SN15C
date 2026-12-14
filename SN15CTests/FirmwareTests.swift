@@ -19,7 +19,7 @@ import Testing
 /// run here without the ROM. Each file's header says how to regenerate it.
 struct FirmwareTests {
     static let fixtures = [
-        "math", "number-entry-and-display", "statistics", "complex", "matrix",
+        "math", "number-entry-and-display", "statistics", "complex", "matrix", "matrix-residuals-and-norms",
         "program-entry", "program-run", "registers-flags-and-stack", "solve-and-integrate",
         "solve-and-integrate-nested", "solve-and-integrate-stopped", "stepping-and-end-of-memory",
         "corrected-differences",

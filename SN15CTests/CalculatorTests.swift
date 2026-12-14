@@ -29,10 +29,17 @@ struct Machine {
         "A": .sqrt, "B": .ex, "C": .tenx, "D": .yx, "E": .inv,
     ]
 
+    /// A name that is not a key is recorded as a failure of the running test and left out,
+    /// so a mistyped key shows up as a named failure and the other tests still run.
     static func keys(_ text: String) -> [Key] {
         text.split(separator: " ").flatMap { token -> [Key] in
             if let key = names[String(token)] { return [key] }
-            return token.map { names[String($0)]! }
+            let digits = token.compactMap { names[String($0)] }
+            guard digits.count == token.count else {
+                Issue.record("\"\(token)\" in \"\(text)\" is not a key name.")
+                return []
+            }
+            return digits
         }
     }
 
@@ -61,8 +68,9 @@ struct Machine {
     /// What the display shows while the last of the keys is held down.
     mutating func hold(_ text: String) -> String {
         let keys = Self.keys(text)
+        guard let last = keys.last else { return display }
         for key in keys.dropLast() { calculator.press(key) }
-        calculator.keyDown(keys[keys.count - 1])
+        calculator.keyDown(last)
         let shown = display
         calculator.keyUp()
         finish()

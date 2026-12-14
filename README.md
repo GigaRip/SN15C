@@ -82,7 +82,7 @@ To show numbers as `1.234,50` rather than `1,234.50`, switch the calculator off,
 
 ## Where it differs from the real machine
 
-SN-15C has been compared with the HP-15C's own firmware, running in a simulator, over 52,000 random key sequences of every kind, and agrees on every display and every digit. Of these, 4,570 are recorded in `SN15CTests/Fixtures` and replayed on every test run, with no need for the firmware; they hold only keys and the displays that resulted. SOLVE and ∫ take the same samples and leave the same stack, and every function, real or complex, is worked out by a transcription of the firmware's own thirteen-digit methods (`Firmware.swift`), so an answer is the original's even where the original is one out in the last digit.
+SN-15C has been compared with the HP-15C's own firmware, running in a simulator, over 52,000 random key sequences of every kind, and agrees on every display and every digit. Of these, 4,870 are recorded in `SN15CTests/Fixtures` and replayed on every test run, with no need for the firmware; they hold only keys and the displays that resulted. SOLVE and ∫ take the same samples and leave the same stack, and every function, real or complex, is worked out by a transcription of the firmware's own thirteen-digit methods (`Firmware.swift`), so an answer is the original's even where the original is one out in the last digit.
 
 What is left out or unchecked:
 

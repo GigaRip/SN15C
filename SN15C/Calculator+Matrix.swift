@@ -243,9 +243,15 @@ extension Calculator {
 
     /// The product of two matrices, each sum of products accumulated to thirteen digits.
     private func product(_ left: Matrix, _ right: Matrix, transposingLeft: Bool = false) -> [DecimalFloat] {
+        extendedProduct(left, right, transposingLeft: transposingLeft).map(\.rounded)
+    }
+
+    /// The elements of a product as the machine has them before they are stored: each a
+    /// sum of thirteen-digit products, taken in order.
+    private func extendedProduct(_ left: Matrix, _ right: Matrix, transposingLeft: Bool = false) -> [Extended] {
         let rows = transposingLeft ? left.columns : left.rows
         let inner = transposingLeft ? left.rows : left.columns
-        var values: [DecimalFloat] = []
+        var values: [Extended] = []
         for row in 0..<rows {
             for column in 0..<right.columns {
                 var sum = Extended.zero
@@ -253,7 +259,7 @@ extension Calculator {
                     let a = transposingLeft ? left.elements[k * left.columns + row] : left.elements[row * left.columns + k]
                     sum = sum + Extended(a) * Extended(right.elements[k * right.columns + column])
                 }
-                values.append(sum.rounded)
+                values.append(sum)
             }
         }
         return values
@@ -440,7 +446,9 @@ extension Calculator {
             guard left.columns == right.rows, result.rows == left.rows, result.columns == right.columns,
                   resultMatrix != a, resultMatrix != b
             else { throw Self.argument }
-            let values = zip(result.elements, product(left, right)).map { $0.dd - $1.dd }
+            // The product is taken from the result while it still has thirteen digits, which
+            // is what keeps the digits that cancel. Rounding it first would lose them.
+            let values = zip(result.elements, extendedProduct(left, right)).map { (Extended($0) - $1).rounded }
             try assign(resultMatrix, rows: result.rows, columns: result.columns, values)
             binary(.matrix(resultMatrix))
             if !inProgram { transient = before }
@@ -461,8 +469,13 @@ extension Calculator {
                     if norm < sum { norm = sum }
                 }
             } else {
-                for element in matrix.elements { norm = norm + element.dd * element.dd }
-                norm = norm.squareRoot
+                // The machine adds the squares in order with thirteen digits, dropping what
+                // falls off the end, and takes the root the same way, so the last digit is
+                // not always the one exact arithmetic would give.
+                var squares = Extended.zero
+                for element in matrix.elements { squares = squares + Extended(element) * Extended(element) }
+                unary(.number(squares.squareRoot.rounded))
+                return
             }
             unary(.number(rounded(norm)))
         default:
