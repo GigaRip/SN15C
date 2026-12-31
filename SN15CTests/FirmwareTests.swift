@@ -22,7 +22,7 @@ struct FirmwareTests {
         "math", "number-entry-and-display", "statistics", "complex", "matrix", "matrix-residuals-and-norms",
         "program-entry", "program-run", "registers-flags-and-stack", "solve-and-integrate",
         "solve-and-integrate-nested", "solve-and-integrate-stopped", "stepping-and-end-of-memory",
-        "corrected-differences",
+        "corrected-differences", "keyboard-skips-and-pending-returns", "prefixes-overflow-and-any-keys",
     ]
 
     @Test(arguments: fixtures) func matchesTheRecordedFirmware(_ name: String) throws {

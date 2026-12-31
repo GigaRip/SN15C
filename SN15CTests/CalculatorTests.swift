@@ -229,6 +229,41 @@ struct Machine {
         #expect(m.press("bsp") == "0.0000")
         #expect(m.press("RCL 1") == "0.0000")
     }
+
+    @Test func backspaceAfterAPrefixClearsX() {
+        var m = Machine()
+        // ← after a prefix that does not take it clears X, even with a number still being keyed in.
+        #expect(m.press("123 STO bsp") == "0.0000")
+        #expect(m.press("45 GTO bsp") == "0.0000")
+        #expect(m.press("6 ENTER 78 f 7 bsp") == "0.0000")
+        #expect(m.press("x<>y") == "6.0000")
+    }
+
+    @Test func backspaceAfterAPrefixLeavesTheDisplayBlinking() {
+        var m = Machine()
+        // On its own ← only stops the blinking. After a prefix it clears X and the blinking goes on.
+        #expect(m.press("9 EEX 99 ENTER * 5 STO bsp") == "0.0000")
+        #expect(m.calculator.blinking)
+        #expect(m.press("bsp") == "0.0000")
+        #expect(!m.calculator.blinking)
+    }
+
+    @Test func backspaceAfterAPrefixDeletesALineInProgramMode() {
+        var m = Machine()
+        #expect(m.press("g R/S 1 2 STO bsp") == "001-     1")
+    }
+
+    @Test func fIsUnnecessaryAfterHYP() {
+        var m = Machine()
+        // HYP takes COS and TAN after an f, as STO takes (i) and I. The f takes the place of the
+        // g of HYP⁻¹, which makes that HYP too.
+        #expect(m.press(".5 f GTO f COS") == "1.1276")
+        #expect(m.press(".5 f GTO f TAN") == "0.4621")
+        #expect(m.press(".5 g GTO f COS") == "1.1276")
+        #expect(m.press(".5 g GTO f TAN") == "0.4621")
+        // f SIN is DIM, which starts afresh, and a digit DIM does not take carries the number on.
+        #expect(m.press(".5 f GTO f SIN 2") == "0.52")
+    }
 }
 
 @Suite struct StorageTests {
@@ -295,6 +330,47 @@ struct Machine {
         let data = try JSONEncoder().encode(m.calculator)
         let restored = try JSONDecoder().decode(Calculator.self, from: data)
         #expect(restored == m.calculator)
+    }
+
+    @Test func linearRegressionLeavesItsSlopeUnchecked() {
+        var m = Machine()
+        // The sums make a slope of 1.6 × 10¹³⁶. It goes to Y as it is, and is worked with as it is.
+        #expect(m.press("9 STO 2 1 EEX 96 STO 5 8 EEX 44 STO 7 5 EEX 92 CHS STO 4 f S+") == "1.1111   95")
+        #expect(!m.calculator.blinking)
+        #expect(m.press("g bsp 1 EEX 50 /") == "1.6000   86")
+        #expect(!m.calculator.blinking)
+    }
+
+    @Test func aSlopePastTheLargestNumberOverflowsOnReachingX() {
+        var m = Machine()
+        #expect(m.press("9 STO 2 1 EEX 96 STO 5 8 EEX 44 STO 7 5 EEX 92 CHS STO 4 f S+ x<>y") == "9.999999 99")
+        #expect(m.calculator.blinking)
+        // From then on it is the largest number.
+        #expect(m.press("bsp 1 EEX 50 /") == "1.0000   50")
+    }
+
+    @Test func aSlopePastTheSmallestNumberIsZeroOnReachingX() {
+        var m = Machine()
+        // Here the slope is 1.6 × 10⁻¹³⁶.
+        #expect(m.press("9 STO 2 1 STO 5 8 EEX 44 CHS STO 7 5 EEX 92 STO 4 f S+ g bsp 1 EEX 50 *") == "1.6000  -86")
+        #expect(m.press("9 STO 2 1 STO 5 8 EEX 44 CHS STO 7 5 EEX 92 STO 4 f S+ x<>y") == "0.0000")
+    }
+
+    @Test func theEstimateLeavesARealLastX() {
+        var m = Machine()
+        // LSTx after ŷ,r is the number alone, without the imaginary part X had.
+        #expect(m.press("1 ENTER 1 S+ 2 ENTER 3 S+ 4 ENTER 5 f TAN f . g ENTER") == "4.0000")
+        #expect(m.hold("f COS") == "0.0000")
+    }
+
+    @Test func indirectElementKeysUseARegisterWhenIHoldsANumber() {
+        var m = Machine()
+        // RCL g (i) and STO g (i) are for a matrix named in I. With a number there they use the
+        // register it points to, and pass over the row and column in the stack all the same.
+        #expect(m.press("3 STO TAN 7 STO 3 9 ENTER 8 RCL g COS") == "7.0000")
+        #expect(m.press("x<>y") == "7.0000")
+        #expect(m.press("6 ENTER 9 ENTER 8 STO g COS") == "6.0000")
+        #expect(m.press("RCL 3") == "6.0000")
     }
 }
 
@@ -402,6 +478,162 @@ struct Machine {
         #expect(m.press("f A") == "2.0000")
         #expect(m.press("x<>y") == "1.0000")
     }
+
+    @Test func aSteppedPauseDoesNotRunOn() {
+        var m = Machine()
+        // 001 PSE, 002 1, 003 +. Stepping the pause leaves the program stopped on line 002.
+        m.press("g R/S f R/S 1 + g R/S f Rdn")
+        #expect(m.press("5 SST") == "5.0000")
+        #expect(m.calculator.pc == 2)
+        #expect(!m.calculator.pausing)
+    }
+
+    @Test func aTestThatFailsAtTheKeyboardSkipsALine() {
+        var m = Machine()
+        // Six lines, each a digit. With line 002 next, x = 0 fails for the 1 in X and passes over it.
+        m.press("g R/S 1 2 3 4 5 6 g R/S f Rdn SST")
+        #expect(m.press("g *") == "1.0000")
+        #expect(m.hold("SST") == "003-     3")
+        // A test that passes skips nothing.
+        #expect(m.press("g bsp g *") == "0.0000")
+        #expect(m.hold("SST") == "004-     4")
+    }
+
+    @Test func aSkipFromTheLastLineStopsAtLineZero() {
+        var m = Machine()
+        // The end of memory counts as a line: a skip from the last line stops there, and a skip
+        // from there goes on to line 001.
+        #expect(m.press("g R/S 1 2 3 4 5 6 g R/S GTO CHS 006 5 g *") == "5.0000")
+        #expect(m.press("g R/S") == "000-")
+        #expect(m.press("g R/S g *") == "5.0000")
+        #expect(m.press("g R/S") == "001-     1")
+    }
+
+    @Test func decrementAndFlagTestsSkipFromTheKeyboardToo() {
+        var m = Machine()
+        // DSE with the counter run out, ISG past its limit, a clear flag and a matrix norm of a
+        // number each pass over a line.
+        // Program mode shows the line before the one that is next.
+        #expect(m.press("g R/S 1 2 3 4 5 6 g R/S f Rdn SST 0 STO TAN f 5 TAN g R/S") == "002-     2")
+        #expect(m.press("g R/S f 6 TAN g R/S") == "003-     3")
+        #expect(m.press("g R/S g 6 1 g R/S") == "004-     4")
+        #expect(m.press("g R/S f CHS 7 g R/S") == "005-     5")
+    }
+
+    @Test func aTestThatFailsOnTheLastLineCarriesOnFromTheTop() {
+        var m = Machine()
+        // B ends on a test that fails, which passes over the end of memory: A's lines run next.
+        #expect(m.press("g R/S f SST A 7 g GSB f SST B 1 g * g R/S 4 ENTER GSB B") == "7.0000")
+        #expect(m.press("x<>y") == "1.0000")
+    }
+
+    @Test func keyingInALineDropsPendingReturns() {
+        var m = Machine()
+        // Stopped inside B with a return to line 003 pending, a 9 is keyed in after the 7.
+        m.press("g R/S f SST A GSB B 5 g GSB f SST B R/S 7 g GSB g R/S f A g R/S 9 g R/S")
+        #expect(m.calculator.returnStack.isEmpty)
+        // B's RTN now has nothing to return to, so the program stops there.
+        #expect(m.press("R/S") == "9.0000")
+        #expect(m.calculator.pc == 0)
+    }
+
+    @Test func deletingALineDropsPendingReturns() {
+        var m = Machine()
+        // The same, with the R/S deleted instead.
+        m.press("g R/S f SST A GSB B 5 g GSB f SST B R/S 7 g GSB g R/S f A g R/S g SST bsp g R/S")
+        #expect(m.calculator.returnStack.isEmpty)
+        #expect(m.press("R/S") == "7.0000")
+        #expect(m.calculator.pc == 0)
+    }
+
+    @Test func aReturnToTheEndOfMemoryReturnsAgain() {
+        var m = Machine()
+        // 1 calls 2 from the last line, so 2's RTN returns to the end of memory, which is a
+        // return again at once: to line 003 in A.
+        #expect(m.press("g R/S f SST A GSB 1 5 g GSB f SST 2 R/S g GSB f SST 1 GSB 2 g R/S f A") == "0.0000")
+        #expect(m.calculator.returnStack == [3, 10])
+        #expect(m.press("R/S") == "5.0000")
+        #expect(m.calculator.returnStack.isEmpty)
+    }
+
+    @Test func aSteppedReturnToTheEndOfMemoryReturnsAgain() {
+        var m = Machine()
+        // The same program, stepped: the RTN on line 007 goes straight to line 003.
+        #expect(m.press("g R/S f SST A GSB 1 5 g GSB f SST 2 R/S g GSB f SST 1 GSB 2 g R/S f A") == "0.0000")
+        #expect(m.hold("SST") == "007- 43 32")
+        #expect(m.hold("SST") == "003-     5")
+    }
+
+    @Test func runStopAtLineZeroTakesEveryReturnToTheEndOfMemory() {
+        var m = Machine()
+        // Line 006 calls 1 from the last line three times over, then a test that fails moves on
+        // to line 000 with three returns to the end of memory pending.
+        #expect(m.press("g R/S 1 + R/S f SST 1 R/S GSB 1 g R/S GTO 1 R/S R/S R/S R/S 1 g *") == "1.0000")
+        #expect(m.calculator.returnStack == [7, 7, 7])
+        // R/S takes them all and stops at line 000 without running a line.
+        #expect(m.hold("R/S") == "000-")
+        #expect(m.display == "1.0000")
+        #expect(m.calculator.returnStack.isEmpty)
+        #expect(m.calculator.pc == 0)
+        // The returns enabled stack lift.
+        #expect(m.press("4 x<>y") == "1.0000")
+    }
+
+    @Test func singleStepAtLineZeroTakesEveryReturnToTheEndOfMemory() {
+        var m = Machine()
+        // The same with SST, which shows line 000 and then starts at line 001.
+        #expect(m.press("g R/S 1 + R/S f SST 1 R/S GSB 1 g R/S GTO 1 R/S R/S R/S R/S 1 g *") == "1.0000")
+        #expect(m.hold("SST") == "000-")
+        #expect(m.calculator.returnStack.isEmpty)
+        #expect(m.hold("SST") == "001-     1")
+    }
+
+    @Test func runStopAtLineZeroReturnsPastTheEndOfMemoryToALine() {
+        var m = Machine()
+        // Stopped inside 2 with returns to line 003 and, above it, to the end of memory. Two
+        // tests that fail move on to line 000.
+        #expect(m.press("g R/S f SST A GSB 1 5 g GSB f SST 2 R/S f SST 1 GSB 2 g R/S f A 1 g * g *") == "1.0000")
+        #expect(m.calculator.returnStack == [3, 9])
+        // R/S returns to the end of memory and from there to line 003, and runs on.
+        #expect(m.hold("R/S") == "000-")
+        #expect(m.display == "5.0000")
+        #expect(m.press("x<>y") == "1.0000")
+    }
+
+    @Test func singleStepAtLineZeroStopsOnTheLineReturnedTo() {
+        var m = Machine()
+        // The same with SST, which stops on line 003 without carrying it out.
+        #expect(m.press("g R/S f SST A GSB 1 5 g GSB f SST 2 R/S f SST 1 GSB 2 g R/S f A 1 g * g *") == "1.0000")
+        #expect(m.hold("SST") == "000-")
+        #expect(m.display == "1.0000")
+        #expect(m.calculator.pc == 3)
+        #expect(m.hold("SST") == "003-     5")
+    }
+
+    @Test func aCallTooDeepEnablesStackLift() {
+        var m = Machine()
+        // A calls itself. ENTER leaves stack lift disabled, and the eighth call fails with it enabled.
+        #expect(m.press("g R/S f SST A GSB A g GSB g R/S 8 ENTER 9 ENTER f A") == "Error  5")
+        #expect(m.press("bsp 6") == "6")
+        #expect(m.press("Rdn Rdn") == "9.0000")
+    }
+
+    @Test func aLoopCounterKeepsNinePlacesOfItsFraction() {
+        var m = Machine()
+        // The tenth place is cut off, not rounded, when DSE and ISG put the counter back together.
+        #expect(m.press("6 EEX CHS 10 STO TAN f 5 TAN RCL TAN") == "-1.0000")
+        #expect(m.hold("f bsp") == "1000000000")
+    }
+
+    @Test func theOverflowBlinkStopsInProgramMode() {
+        var m = Machine()
+        #expect(m.press("9 EEX 99 ENTER *") == "9.999999 99")
+        #expect(m.calculator.blinking)
+        #expect(m.press("g R/S") == "000-")
+        #expect(!m.calculator.blinking)
+        #expect(m.press("g R/S") == "9.999999 99")
+        #expect(m.calculator.blinking)
+    }
 }
 
 @Suite struct SolveAndIntegrateTests {
@@ -464,6 +696,36 @@ struct Machine {
     @Test func missingLabel() {
         var m = Machine()
         #expect(m.press("0 ENTER 1 f / 9") == "Error  4")
+    }
+
+    @Test func theLabelIsLookedForFromTheCurrentLine() {
+        var m = Machine()
+        // Two functions are labeled 0. From line 003 the second is the one found, and the
+        // program ends at line 000.
+        #expect(m.press("g R/S f SST 0 1 g GSB f SST 0 2 g GSB g R/S GTO CHS 003 0 ENTER 1 f * 0") == "2.0000")
+        #expect(m.calculator.pc == 0)
+        #expect(m.press("0 ENTER 1 f * 0") == "1.0000")
+    }
+
+    @Test func aMissingLabelLeavesTheProgramWhereItWas() {
+        var m = Machine()
+        #expect(m.press("g R/S f SST 0 1 g GSB f SST 0 2 g GSB g R/S GTO CHS 003 0 ENTER 1 f * 9") == "Error  4")
+        #expect(m.calculator.pc == 3)
+        #expect(m.press("bsp 0 ENTER 1 f / 9") == "Error  4")
+        #expect(m.calculator.pc == 3)
+    }
+
+    @Test func solveWithNoRootEndsAtLineZero() {
+        var m = Machine()
+        #expect(m.press("g R/S f SST 0 1 g GSB f SST 0 2 g GSB g R/S GTO CHS 003 0 ENTER 1 f / 0") == "Error  8")
+        #expect(m.calculator.pc == 0)
+    }
+
+    @Test func solveWithNoRootOnTheLastLineCarriesOnFromTheTop() {
+        var m = Machine()
+        // B ends on a SOLVE that finds no root, which passes over the end of memory: line 001
+        // is next, and A's x² + 1 is worked out once more.
+        #expect(m.press("g R/S f SST A g sqrt 1 + g GSB f SST 9 7 g GSB f SST B 0 ENTER 1 f / A g R/S GSB B") == "1.0000")
     }
 }
 
@@ -755,6 +1017,58 @@ struct Machine {
         #expect(m.press("f 1") == "3.0000")
         #expect(m.imaginary() == "4.0000")
     }
+
+    @Test func onlyCLxAndBackspaceKeepTheImaginaryPart() {
+        var m = Machine()
+        // After ENTER the next number is real, as after any function but CLx and ←.
+        #expect(m.press("2 ENTER 3 f TAN ENTER 5") == "5")
+        #expect(m.hold("f COS") == "0.0000")
+        #expect(m.press("2 ENTER 3 f TAN g bsp 5") == "5")
+        #expect(m.hold("f COS") == "3.0000")
+        #expect(m.press("2 ENTER 3 f TAN bsp RCL 0") == "0.0000")
+        #expect(m.hold("f COS") == "3.0000")
+    }
+
+    @Test func lastXBringsItsOwnImaginaryPartAfterCLx() {
+        var m = Machine()
+        // CLx keeps the imaginary part of 1/(2 + 3i) for the next number, but not for LSTx.
+        #expect(m.press("2 ENTER 3 f TAN 1/x g bsp") == "0.0000")
+        #expect(m.hold("f COS") == "-0.2308")
+        #expect(m.press("g ENTER") == "2.0000")
+        #expect(m.hold("f COS") == "3.0000")
+    }
+
+    @Test func aPairOfAnswersSharesTheImaginaryPartKept() {
+        var m = Machine()
+        // After CLx the means replace the real part of X alone, and the stack lifts once between
+        // them: both come out with the imaginary part that was kept.
+        #expect(m.press("1 S+ 2 ENTER 3 f TAN g bsp g 0") == "1.0000")
+        #expect(m.hold("f COS") == "3.0000")
+        #expect(m.press("x<>y") == "0.0000")
+        #expect(m.hold("f COS") == "3.0000")
+    }
+
+    @Test func recallingAnElementByTheStackDropsTheImaginaryStack() {
+        var m = Machine()
+        // RCL g A takes its row and column from Y and X. The element replaces them, and takes
+        // the imaginary part that was in Y.
+        #expect(m.press("2 ENTER 2 f SIN A 1 STO 0 STO 1 9 STO A 5 ENTER 6 f TAN 1 ENTER 7 f TAN 1 RCL g A") == "9.0000")
+        #expect(m.hold("f COS") == "7.0000")
+        #expect(m.press("x<>y") == "5.0000")
+        #expect(m.hold("f COS") == "6.0000")
+    }
+
+    @Test func aLineFittedThroughNoPointsLeavesItsSlope() {
+        var m = Machine()
+        // With n zero the slope can be worked out and the intercept cannot: Error 2, with the
+        // slope already in Y and the real part of X lifted beneath a zero imaginary part.
+        #expect(m.press("0 STO 2 20 CHS STO 3 496 CHS STO 4 4 CHS STO 5 40 CHS STO 6 124 CHS STO 7 6 ENTER 7 f TAN f S+") == "Error  2")
+        #expect(m.press("bsp") == "6.0000")
+        #expect(m.hold("f COS") == "0.0000")
+        #expect(m.press("x<>y") == "0.2000")
+        #expect(m.press("Rdn Rdn") == "6.0000")
+        #expect(m.hold("f COS") == "7.0000")
+    }
 }
 
 @Suite struct MatrixTests {
@@ -864,6 +1178,31 @@ struct Machine {
         m.press("bsp")
         #expect(m.press("6 ENTER 7 f SIN A") == "7.0000")
         #expect(m.hold("g RCL") == "19  4  0-0")
+    }
+
+    @Test func rowAndColumnCountByTheirWholeParts() {
+        var m = Machine()
+        // R0 and R1 of -2.7 and 1.9 are row 2 and column 1.
+        #expect(m.press("2 ENTER 2 f SIN A 2 STO 0 1 STO 1 9 STO A 2.7 CHS STO 0 1.9 STO 1 RCL A") == "9.0000")
+    }
+
+    @Test func aZeroDimensionIsNoMatrixAtAll() {
+        var m = Machine()
+        // Zero rows or columns makes a matrix of no elements, whatever the other number is.
+        #expect(m.press("9 EEX 99 ENTER 0 f SIN A") == "0.0000")
+        #expect(m.press("RCL f SIN A") == "0.0000")
+        #expect(m.press("x<>y") == "0.0000")
+        // Otherwise three digits of rows or columns is too many, even beside a fraction.
+        #expect(m.press(".5 ENTER 99 f SIN A") == "99.0000")
+        #expect(m.press(".5 ENTER 100 f SIN A") == "Error 10")
+    }
+
+    @Test func theNormOfANumberIsItsSize() {
+        var m = Machine()
+        // MATRIX 7 and MATRIX 8 with a number in X give its absolute value.
+        #expect(m.press("4 CHS f CHS 7") == "4.0000")
+        #expect(m.press("g ENTER") == "-4.0000")
+        #expect(m.press("f CHS 8") == "4.0000")
     }
 }
 

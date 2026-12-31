@@ -55,6 +55,8 @@ extension Calculator {
             if pc > 0 {
                 program.remove(at: pc - 1)
                 pc -= 1
+                // A line deleted drops pending returns, as one keyed in does.
+                dropReturns()
             }
         case .clearProgram:
             program = []
@@ -84,6 +86,7 @@ extension Calculator {
             // New lines go in after the one on display, which then becomes the new line.
             program.insert(instruction, at: pc)
             pc += 1
+            dropReturns()
         }
         return true
     }
@@ -106,6 +109,7 @@ extension Calculator {
         pausing = false
         if pc == 0 { pc = 1 }
         let line = pc
+        var failed = false
         do {
             guard pc <= program.count else {
                 // The end of memory acts as RTN, and like RTN it ends a number being keyed in
@@ -120,9 +124,13 @@ extension Calculator {
             try perform(instruction.op, inProgram: true, user: instruction.user)
         } catch let failure as CalcError {
             error = failure.code
+            failed = true
         } catch {}
-        if error != nil {
-            // Stop on the line that failed so it can be inspected in Program mode.
+        settleX()
+        if failed {
+            // Stop on the line that failed so it can be inspected in Program mode. A SOLVE
+            // from the keyboard that finds no root is not a line that failed: it ends at
+            // line 000 like any other.
             pc = min(line, program.count)
             running = false
             entering = false
@@ -132,18 +140,23 @@ extension Calculator {
     }
 
     /// RTN: back to the line after the GSB, or to SOLVE or ∫ if they made the call. With
-    /// nothing to return to, the program stops at line 000.
+    /// nothing to return to, the program stops at line 000. A GSB on the last line returns
+    /// to the end of memory, which is a return again at once, whether the program is
+    /// running or being stepped.
     mutating func returnFromSubroutine() throws {
-        guard let line = returnStack.popLast() else {
-            pc = 0
-            running = false
-            return
+        while let line = returnStack.popLast() {
+            switch line {
+            case Self.solveMarker: return try solveReturned()
+            case Self.integrateMarker: return try integrateReturned()
+            default:
+                if line <= program.count {
+                    pc = line
+                    return
+                }
+            }
         }
-        switch line {
-        case Self.solveMarker: try solveReturned()
-        case Self.integrateMarker: try integrateReturned()
-        default: pc = line
-        }
+        pc = 0
+        running = false
     }
 
     /// The line a GTO or GSB goes to. `nil` takes it from the Index register: a label
@@ -280,7 +293,7 @@ extension Calculator {
             running = false
             if outcome == .noRoot { error = 8 }
         } else if outcome == .noRoot {
-            pc += 1
+            skipLine(true)
         }
     }
 

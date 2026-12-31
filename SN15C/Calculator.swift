@@ -273,28 +273,33 @@ struct Calculator: Codable, Equatable {
         transient = nil
         switch heldAction {
         case .step:
-            leaveEndOfMemory()
-            let line = pc == 0 ? 1 : pc
-            var beginsSearch = false
-            if line <= program.count {
-                switch program[line - 1].op {
-                case .solve, .integrate: beginsSearch = true
-                default: break
+            // Passing line 000 is the whole of the step.
+            if !leaveEndOfMemory() {
+                let line = pc == 0 ? 1 : pc
+                var beginsSearch = false
+                if line <= program.count {
+                    switch program[line - 1].op {
+                    case .solve, .integrate: beginsSearch = true
+                    default: break
+                    }
                 }
-            }
-            step()
-            // Stepped onto SOLVE or ∫, the first sample starts on the line after the label.
-            if beginsSearch, error == nil, running, pc >= 1, pc <= program.count, case .label = program[pc - 1].op {
-                pc += 1
+                step()
+                // Stepped onto SOLVE or ∫, the first sample starts on the line after the label.
+                if beginsSearch, error == nil, running, pc >= 1, pc <= program.count, case .label = program[pc - 1].op {
+                    pc += 1
+                }
             }
             // SST takes one line and stops, even where the line is SOLVE or ∫, or the RTN
             // that hands a sample back to one of them: the next sample waits at its label.
+            // A PSE that was stepped is over with it.
             running = false
+            pausing = false
             // Past the last line is the end of memory, which shows as line 000.
             if pc > program.count { pc = 0 }
         case .run:
-            leaveEndOfMemory()
-            running = true
+            // Returns that ran out at line 000 leave the program stopped there.
+            let returned = leaveEndOfMemory()
+            running = !(returned && pc == 0)
         case nil: break
         }
         heldAction = nil
@@ -303,18 +308,44 @@ struct Calculator: Codable, Equatable {
     /// SST or R/S at the end of memory, which is where line 000 is: the end is a return, so
     /// digit entry ends and a pending return is taken before anything runs. With none
     /// pending, line 001 is next.
-    private mutating func leaveEndOfMemory() {
-        guard pc == 0 || pc > program.count else { return }
+    ///
+    /// A GSB on the last line leaves a return to the end of memory itself. Taking that one
+    /// arrives at the end of memory again, which is a return again at once, and so on until
+    /// a return to a line is taken or none is left. That is all the key does: SST stops on
+    /// the line returned to without carrying it out, and with no return left both SST and
+    /// R/S stop at line 000. Returns true when that has happened.
+    @discardableResult
+    private mutating func leaveEndOfMemory() -> Bool {
+        guard pc == 0 || pc > program.count else { return false }
         endEntry()
-        if let pending = returnStack.last, pending >= 0 {
-            returnStack.removeLast()
-            pc = pending
-        } else if returnStack.isEmpty {
+        guard let pending = returnStack.last else {
             pc = 0
-        } else {
+            return false
+        }
+        guard pending >= 0 else {
             // A return to SOLVE or ∫, which the step itself makes.
             pc = program.count + 1
+            return false
         }
+        returnStack.removeLast()
+        guard pending > program.count else {
+            pc = pending
+            return false
+        }
+        // A return, like RTN, enables stack lift.
+        enableLift()
+        while let next = returnStack.last, next > program.count { returnStack.removeLast() }
+        guard let next = returnStack.last else {
+            pc = 0
+            return true
+        }
+        guard next >= 0 else {
+            pc = program.count + 1
+            return false
+        }
+        returnStack.removeLast()
+        pc = next
+        return true
     }
 
     /// The key goes down. Returns false if the key did nothing.
@@ -409,8 +440,12 @@ struct Calculator: Codable, Equatable {
             // The f is unnecessary before a key the prefix takes by its gold legend, as in
             // STO f A. Before any other key it starts afresh, as in STO f 5, which is f 5.
             fAfterPrefix = nil
-            // GTO CHS takes CHS by its own name, and HYP takes SIN, COS and TAN by theirs.
-            let plain = (entryKeys == [.gto] && key == .chs) || (entryKeys.count == 2 && entryKeys.last == .gto)
+            // GTO CHS takes CHS by its own name. HYP takes COS and TAN by their gold legends
+            // like any other prefix, so the f is unnecessary there too, but not SIN.
+            // The f also takes the place of the g of HYP⁻¹, which makes it HYP.
+            let hyperbolic = entryKeys.count == 2 && entryKeys.last == .gto
+            let plain = (entryKeys == [.gto] && key == .chs) || (hyperbolic && key != .cos && key != .tan)
+            if hyperbolic, !plain { entryKeys = [.shiftF, .gto] }
             var kept = Self.goldOperands.contains(key) && !plain
             if kept, case .invalid = Op.classify(entryKeys + [key], user: userMode) { kept = false }
             if !kept { entryKeys = [.shiftF] }
@@ -426,6 +461,12 @@ struct Calculator: Codable, Equatable {
             let shift = entryKeys.dropLast().last.flatMap { $0 == .shiftF || $0 == .shiftG ? $0 : nil }
             let hadMoreThanShift = entryKeys.count > 2
             entryKeys = []
+            if key == .bsp, hadPrefix, !programMode {
+                // ← after a prefix that does not take it clears X, even when a number is
+                // still being keyed in, and leaves a blinking display blinking.
+                clearX()
+                return true
+            }
             if let shift, hadMoreThanShift {
                 entryKeys = [shift]
                 return handle(key)
@@ -501,8 +542,23 @@ struct Calculator: Codable, Equatable {
                 enableLift()
             case .solve(let label), .integrate(let label):
                 endEntry()
-                resetProgramPosition()
-                try perform(op, inProgram: false, user: userMode)
+                // One that can't start, for want of its label or of memory, leaves the
+                // program where it was.
+                let before = (pc, returnStack, solve, integrate)
+                do {
+                    // The label is looked for from the line the program is at, as GSB looks
+                    // for it, and the program ends at line 000 whatever the outcome.
+                    let line = try findLabel(label)
+                    resetProgramPosition()
+                    pc = line
+                    try perform(op, inProgram: false, user: userMode)
+                    solve?.resume = 0
+                    integrate?.resume = 0
+                    if !running { pc = 0 }
+                } catch {
+                    (pc, returnStack, solve, integrate) = before
+                    throw error
+                }
                 // The line of the label shows for as long as the key is held.
                 transient = .line(try target(of: label))
             default:
@@ -512,6 +568,28 @@ struct Calculator: Codable, Equatable {
             error = failure.code
             entering = false
         } catch {}
+        settleX()
+    }
+
+    /// Brings a number that has arrived in X into range. L.R. leaves its slope in Y as it
+    /// comes, even past either end of the range, and it is worked with as it is while it
+    /// stays up the stack. In X, past the largest number it becomes the largest and sets
+    /// flag 9, and past the smallest it becomes zero.
+    mutating func settleX() {
+        guard case .number(let value) = x, !value.isZero else { return }
+        if value.exponent > 99 {
+            x = .number(DecimalFloat(negative: value.negative, mantissa: 9_999_999_999, exponent: 99))
+            flags[Self.overflowFlag] = true
+        } else if value.exponent < -99 {
+            x = .zero
+        }
+    }
+
+    /// Forgets the pending subroutine returns, and with them a SOLVE or ∫ under way.
+    mutating func dropReturns() {
+        returnStack = []
+        solve = nil
+        integrate = nil
     }
 
     /// Back to line 000 with no subroutine returns pending and no SOLVE or ∫ under way.
@@ -526,10 +604,10 @@ struct Calculator: Codable, Equatable {
 
     /// The line that will execute next. Line 000 is the end of memory as well as its top:
     /// from there it is the line a pending return goes back to, or line 001 if there is
-    /// one. A return to SOLVE or ∫ shows as line 000.
+    /// one. A return to SOLVE or ∫, or to the end of memory, shows as line 000.
     var nextLine: Int {
         guard pc == 0 || pc > program.count else { return pc }
-        if let pending = returnStack.last { return max(pending, 0) }
+        if let pending = returnStack.last { return pending > program.count ? 0 : max(pending, 0) }
         return program.isEmpty ? 0 : 1
     }
 
@@ -706,7 +784,7 @@ struct Calculator: Codable, Equatable {
     }
 
     /// True while the display should blink: flag 9 is set after an overflow.
-    var blinking: Bool { isOn && flags[Self.overflowFlag] && !running }
+    var blinking: Bool { isOn && flags[Self.overflowFlag] && !running && !programMode }
 
     var lcd: LCD {
         var display = LCD()

@@ -61,6 +61,11 @@ struct Extended: Codable, Equatable {
         DecimalFloat.make(negative: negative, coefficient: UInt128(mantissa), scale: exponent - 12)
     }
 
+    /// Rounded to ten digits and left past either end of the range if that is where it is.
+    var unchecked: DecimalFloat {
+        DecimalFloat.make(negative: negative, coefficient: UInt128(mantissa), scale: exponent - 12, limited: false).value
+    }
+
     /// The square root, to thirteen digits. The number must not be negative.
     var squareRoot: Extended {
         if isZero { return .zero }

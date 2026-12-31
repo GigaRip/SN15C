@@ -80,9 +80,13 @@ extension Calculator {
     }
 
     private mutating func resize(_ index: Int) throws {
-        guard let rows = try number(y).integerMagnitude, let columns = try number(x).integerMagnitude,
-              rows <= 64, columns <= 64
-        else { throw CalcError(code: 10) }
+        // A zero for either is no matrix at all, whatever the other holds.
+        for value in [x, y] {
+            if case .number(let number) = value, number.isZero { return try redimension(index, rows: 0, columns: 0) }
+        }
+        // Otherwise each has at most two digits before the decimal point, the rows looked at first.
+        guard let rows = try number(y).integerMagnitude, rows < 100 else { throw CalcError(code: 10) }
+        guard let columns = try number(x).integerMagnitude, columns < 100 else { throw CalcError(code: 10) }
         try redimension(index, rows: rows, columns: columns)
     }
 
@@ -96,9 +100,7 @@ extension Calculator {
             push(.number(DecimalFloat(dataRegisters)))
             return
         }
-        push(.number(DecimalFloat(matrices[index].rows)))
-        liftEnabled = true
-        push(.number(DecimalFloat(matrices[index].columns)))
+        pushPair(x: .number(DecimalFloat(matrices[index].columns)), y: .number(DecimalFloat(matrices[index].rows)))
     }
 
     // MARK: - Elements
@@ -111,32 +113,54 @@ extension Calculator {
         return (index, row, column)
     }
 
+    /// The storage register that STO g (i) and RCL g (i) use when the Index register holds
+    /// a number and not a matrix: the row and column in the stack are passed over all the same.
+    private func registerInIndex(_ matrix: Int?) throws -> Int? {
+        guard matrix == nil, case .number = indexRegister else { return nil }
+        let register = try indexMagnitude()
+        try checkRegister(register)
+        return register
+    }
+
     /// STO g: the value in Z goes to the element at row y, column x, and comes down to X.
     @discardableResult
-    mutating func storeElementByStack(_ matrix: Int?) throws -> Transient {
-        let (index, row, column) = try elementIndex(matrix)
-        let value = try number(z)
-        matrices[index][row, column] = value
+    mutating func storeElementByStack(_ matrix: Int?) throws -> Transient? {
+        var shown: Transient?
+        if let register = try registerInIndex(matrix) {
+            registers[register] = z
+        } else {
+            let (index, row, column) = try elementIndex(matrix)
+            let value = try number(z)
+            matrices[index][row, column] = value
+            shown = .element(index, row, column)
+        }
         x = z
         xi = zi
         y = t
         yi = ti
         z = t
         zi = ti
-        return .element(index, row, column)
+        return shown
     }
 
     /// RCL g: the element at row y, column x replaces them in X.
     @discardableResult
-    mutating func recallElementByStack(_ matrix: Int?) throws -> Transient {
-        let (index, row, column) = try elementIndex(matrix)
-        x = .number(matrices[index][row, column])
-        xi = .zero
+    mutating func recallElementByStack(_ matrix: Int?) throws -> Transient? {
+        var shown: Transient?
+        if let register = try registerInIndex(matrix) {
+            x = registers[register]
+        } else {
+            let (index, row, column) = try elementIndex(matrix)
+            x = .number(matrices[index][row, column])
+            shown = .element(index, row, column)
+        }
+        // The imaginary stack drops whole: X takes the imaginary part that was in Y.
+        xi = yi
         y = z
         yi = zi
         z = t
         zi = ti
-        return .element(index, row, column)
+        return shown
     }
 
     /// STO MATRIX: copies the matrix whose descriptor is in X, or stores the number in X in every element.
@@ -455,9 +479,9 @@ extension Calculator {
         case 7, 8:
             // The norms double as a test in a program: with a number in X, the next line is skipped.
             guard case .matrix(let index) = x else {
-                lastX = x
-                lastXi = xi
-                if inProgram { pc += 1 }
+                // The norm of a number is its size.
+                if case .number(let value) = x { unary(.number(value.magnitude)) }
+                skipLine(inProgram)
                 return
             }
             let matrix = matrices[index]

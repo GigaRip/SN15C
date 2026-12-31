@@ -66,10 +66,10 @@ extension Calculator {
         case .stoElement(let matrix):
             // From the keyboard, the element's name shows while the key is held.
             let shown = try storeElementByStack(matrix)
-            if !inProgram { transient = shown }
+            if !inProgram, let shown { transient = shown }
         case .rclElement(let matrix):
             let shown = try recallElementByStack(matrix)
-            if !inProgram { transient = shown }
+            if !inProgram, let shown { transient = shown }
         case .stoMatrix(let matrix):
             try storeMatrix(matrix)
         case .rclMatrix(let matrix):
@@ -91,10 +91,7 @@ extension Calculator {
         case .rclSigma:
             // Σx into X and Σy into Y.
             try checkRegister(7)
-            let sumX = registers[3], sumY = registers[5]
-            push(sumY)
-            liftEnabled = true
-            push(sumX)
+            pushPair(x: registers[3], y: registers[5])
         case .dim(let dimension):
             try setDimensions(dimension)
         case .rclDim(let dimension):
@@ -104,9 +101,9 @@ extension Calculator {
             try write(register, x)
             x = stored
         case .dse(let register):
-            if try count(register, by: -1), inProgram { pc += 1 }
+            if try count(register, by: -1) { skipLine(inProgram) }
         case .isg(let register):
-            if try count(register, by: 1), inProgram { pc += 1 }
+            if try count(register, by: 1) { skipLine(inProgram) }
         case .display(let newFormat, let digits):
             format = newFormat
             places = try digits ?? indexDigits()
@@ -115,9 +112,9 @@ extension Calculator {
         case .clearFlag(let flag):
             try setFlag(flagNumber(flag), false)
         case .testFlag(let flag):
-            if try !flags[flagNumber(flag)], inProgram { pc += 1 }
+            if try !flags[flagNumber(flag)] { skipLine(inProgram) }
         case .test(let test):
-            if try !comparison(test), inProgram { pc += 1 }
+            if try !comparison(test) { skipLine(inProgram) }
         case .matrix(let function):
             try matrixFunction(function, inProgram: inProgram)
         case .result(let matrix):
@@ -128,7 +125,11 @@ extension Calculator {
             pc = try target(of: label)
         case .gsb(let label):
             let line = try target(of: label)
-            guard returnStack.filter({ $0 >= 0 }).count < 7 else { throw CalcError(code: 5) }
+            guard returnStack.filter({ $0 >= 0 }).count < 7 else {
+                // A call one too deep has enabled stack lift by the time it fails.
+                enableLift()
+                throw CalcError(code: 5)
+            }
             returnStack.append(pc)
             pc = line
         case .solve(let label):
@@ -161,6 +162,8 @@ extension Calculator {
             swap(&xi, &yi)
         case .lastX:
             push(lastX, imaginary: lastXi)
+            // LSTx brings its own imaginary part, even after CLx or ←.
+            xi = lastXi
         case .pi:
             push(.number(.pi))
 
@@ -292,15 +295,22 @@ extension Calculator {
         case .linearRegression:
             let sums = try sums()
             guard !sums.m.isZero else { throw CalcError(code: 2) }
-            let slope = checked((sums.p / sums.m).result)
+            // The slope goes to Y as it comes, even past either end of the range.
+            let slope = (sums.p / sums.m).unchecked
             let divisor = sums.n * sums.m
             guard !divisor.isZero else {
                 // The HP-15C has made room in the stack and put the slope in Y by the time
                 // it finds it can't work out the intercept.
-                if liftEnabled { lift() }
+                // X keeps its real part, and its imaginary part as a number arriving would
+                // leave it: only after CLx or ←.
+                if liftEnabled {
+                    lift()
+                    xi = .zero
+                } else if !keepsImaginary {
+                    xi = .zero
+                }
                 lift()
                 y = .number(slope)
-                yi = .zero
                 throw CalcError(code: 2)
             }
             let above: Extended = sums.m * sums.sumY
@@ -316,8 +326,9 @@ extension Calculator {
             let estimate = (sums.m * sums.sumY + sums.p * (sums.n * value - sums.sumX)) / divisor
             let correlation = sums.p / product.squareRoot
             // The estimate replaces X, and the correlation coefficient goes in above it.
+            // LSTx gets the number alone, without an imaginary part.
             lastX = x
-            lastXi = xi
+            lastXi = .zero
             t = z
             z = y
             ti = zi
@@ -325,6 +336,7 @@ extension Calculator {
             y = .number(checked(correlation.result))
             yi = .zero
             x = .number(checked(estimate.result))
+            xi = .zero
         case .clearSigma:
             try checkRegister(7)
             for index in 2...7 { registers[index] = .zero }
@@ -346,9 +358,9 @@ extension Calculator {
 
         // Tests.
         case .xLessEqualY:
-            if try DecimalFloat.compare(number(x), number(y)) > 0, inProgram { pc += 1 }
+            if try DecimalFloat.compare(number(x), number(y)) > 0 { skipLine(inProgram) }
         case .xEqualZero:
-            if try !comparison(-1), inProgram { pc += 1 }
+            if try !comparison(-1) { skipLine(inProgram) }
 
         // Program control.
         case .runStop:
@@ -569,9 +581,15 @@ extension Calculator {
 
     /// Two results placed in X and Y, lifting the stack for each as stack lift allows.
     private mutating func pushPair(x first: DecimalFloat, y second: DecimalFloat) {
-        push(.number(second))
-        liftEnabled = true
-        push(.number(first))
+        pushPair(x: .number(first), y: .number(second))
+    }
+
+    mutating func pushPair(x first: Value, y second: Value) {
+        push(second)
+        // The second number lifts the first with its imaginary part, which X keeps a copy of.
+        lift()
+        x = first
+        enableLift()
     }
 
     // MARK: - Tests
@@ -678,7 +696,8 @@ extension Calculator {
 
     /// The matrix element that R0 (row) and R1 (column) point to.
     private func elementLocation(_ matrix: Int) throws -> Location {
-        guard let row = try number(registers[0]).integerValue, let column = try number(registers[1]).integerValue,
+        // The whole parts of R0 and R1 count, whatever their signs.
+        guard let row = try number(registers[0]).integerMagnitude, let column = try number(registers[1]).integerMagnitude,
               row >= 1, column >= 1, row <= matrices[matrix].rows, column <= matrices[matrix].columns
         else { throw CalcError(code: 3) }
         return .element(matrix, row, column)
@@ -737,7 +756,7 @@ extension Calculator {
         }
         try write(location, x)
         showElement(location, inProgram: inProgram)
-        if user, stepElement(location), inProgram { pc += 1 }
+        if user, stepElement(location), inProgram { skipLine(true) }
     }
 
     private mutating func recall(_ register: Register, _ arithmetic: Arithmetic?, user: Bool, inProgram: Bool) throws {
@@ -749,14 +768,32 @@ extension Calculator {
         }
         push(read(location))
         showElement(location, inProgram: inProgram)
-        if user, stepElement(location), inProgram { pc += 1 }
+        if user, stepElement(location), inProgram { skipLine(true) }
+    }
+
+    /// Passes over the next line, as a test that fails does, from the keyboard as in a
+    /// program. The end of memory counts as a line: a skip from the last line stops there,
+    /// and a skip of the end of memory itself carries on from line 001.
+    mutating func skipLine(_ inProgram: Bool) {
+        if pc == 0 || pc > program.count {
+            pc = program.isEmpty ? 0 : 1
+        } else {
+            pc += 1
+            if !inProgram, pc > program.count { pc = 0 }
+        }
     }
 
     /// DSE and ISG: steps the counter nnnnn.xxxyy by yy and reports whether the loop is over.
     private mutating func count(_ register: Register, by direction: Int) throws -> Bool {
         let location = try locate(register)
         let control = try number(read(location))
-        let fraction = control.magnitude.fractionalPart
+        // The fraction keeps nine decimal places, cut off and not rounded.
+        var fraction = control.magnitude.fractionalPart
+        if fraction.exponent < 0 {
+            let unit = -fraction.exponent >= 10 ? 0 : UInt64(DecimalFloat.pow10(-fraction.exponent))
+            let kept = unit == 0 ? 0 : fraction.mantissa / unit * unit
+            fraction = kept == 0 ? .zero : DecimalFloat(mantissa: kept, exponent: fraction.exponent)
+        }
         let digits = (fraction.dd * DD(100_000)).truncated.hi
         let goal = Int(digits) / 100
         let stepSize = Int(digits) % 100 == 0 ? 1 : Int(digits) % 100

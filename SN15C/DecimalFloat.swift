@@ -53,8 +53,9 @@ struct DecimalFloat: Codable, Equatable {
     }
 
     /// Rounds `coefficient × 10^scale` to ten digits. Overflow clamps to
-    /// ±9.999999999 × 10^99; underflow becomes zero.
-    static func make(negative: Bool, coefficient: UInt128, scale: Int) -> (value: DecimalFloat, overflow: Bool) {
+    /// ±9.999999999 × 10^99; underflow becomes zero. With `limited` false the number is
+    /// left past either end of the range.
+    static func make(negative: Bool, coefficient: UInt128, scale: Int, limited: Bool = true) -> (value: DecimalFloat, overflow: Bool) {
         guard coefficient != 0 else { return (.zero, false) }
         var coefficient = coefficient
         var scale = scale
@@ -79,6 +80,9 @@ struct DecimalFloat: Codable, Equatable {
             scale -= 10 - count
         }
         let exponent = scale + 9
+        if !limited {
+            return (DecimalFloat(negative: negative, mantissa: UInt64(coefficient), exponent: exponent), false)
+        }
         if exponent > 99 {
             return (DecimalFloat(negative: negative, mantissa: 9_999_999_999, exponent: 99), true)
         }
