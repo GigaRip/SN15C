@@ -65,7 +65,7 @@ extension Calculator {
             try recall(register, arithmetic, user: user, inProgram: inProgram)
         case .stoElement(let matrix):
             // From the keyboard, the element's name shows while the key is held.
-            let shown = try storeElementByStack(matrix)
+            let shown = try storeElementByStack(matrix, inProgram: inProgram)
             if !inProgram, let shown { transient = shown }
         case .rclElement(let matrix):
             let shown = try recallElementByStack(matrix)
@@ -97,13 +97,15 @@ extension Calculator {
         case .rclDim(let dimension):
             try recallDimensions(dimension)
         case .exchange(let register):
-            let stored = try read(register)
-            try write(register, x)
+            let location = try locate(register)
+            showElement(location, inProgram: inProgram)
+            let stored = read(location)
+            try write(location, x)
             x = stored
         case .dse(let register):
-            if try count(register, by: -1) { skipLine(inProgram) }
+            if try count(register, by: -1, inProgram: inProgram) { skipLine(inProgram) }
         case .isg(let register):
-            if try count(register, by: 1) { skipLine(inProgram) }
+            if try count(register, by: 1, inProgram: inProgram) { skipLine(inProgram) }
         case .display(let newFormat, let digits):
             format = newFormat
             places = try digits ?? indexDigits()
@@ -287,9 +289,11 @@ extension Calculator {
             pushPair(x: meanX, y: meanY)
         case .standardDeviation:
             let sums = try sums()
-            let scale = sums.n * (sums.n - Extended(.one))
-            guard !scale.isZero else { throw CalcError(code: 2) }
-            let varianceX = sums.m / scale, varianceY = sums.nn / scale
+            let less = sums.n - Extended(.one)
+            guard !sums.n.isZero, !less.isZero else { throw CalcError(code: 2) }
+            // Divided by n and then by n - 1, as the HP-15C does it: one division by their
+            // product can end in another last digit.
+            let varianceX = sums.m / sums.n / less, varianceY = sums.nn / sums.n / less
             guard !varianceX.negative, !varianceY.negative else { throw CalcError(code: 2) }
             pushPair(x: checked(varianceX.squareRoot.result), y: checked(varianceY.squareRoot.result))
         case .linearRegression:
@@ -315,15 +319,18 @@ extension Calculator {
             }
             let above: Extended = sums.m * sums.sumY
             let below: Extended = sums.p * sums.sumX
-            let intercept: Extended = (above - below) / divisor
+            // Divided by M and then by n, as the HP-15C does it.
+            let intercept: Extended = (above - below) / sums.m / sums.n
             pushPair(x: checked(intercept.result), y: slope)
         case .yHat:
             let value = Extended(try number(x))
             let sums = try sums()
             let divisor = sums.n * sums.m
-            let product = sums.m * sums.nn
+            let product = sums.nn * sums.m
             guard !divisor.isZero, !product.isZero, !product.negative else { throw CalcError(code: 2) }
-            let estimate = (sums.m * sums.sumY + sums.p * (sums.n * value - sums.sumX)) / divisor
+            // The order of each product and of the two divisions is the HP-15C's, which
+            // can decide the last digit.
+            let estimate = (sums.m * sums.sumY + sums.p * (value * sums.n - sums.sumX)) / sums.m / sums.n
             let correlation = sums.p / product.squareRoot
             // The estimate replaces X, and the correlation coefficient goes in above it.
             // LSTx gets the number alone, without an imaginary part.
@@ -740,7 +747,8 @@ extension Calculator {
         return row == 1 && column == 1
     }
 
-    /// From the keyboard, the element's name, row and column show while the key is held.
+    /// From the keyboard, the element's name, row and column show while the key is held,
+    /// whatever is done with the element and even if that ends in an error.
     private mutating func showElement(_ location: Location, inProgram: Bool) {
         if !inProgram, case .element(let matrix, let row, let column) = location {
             transient = .element(matrix, row, column)
@@ -749,25 +757,25 @@ extension Calculator {
 
     private mutating func store(_ register: Register, _ arithmetic: Arithmetic?, user: Bool, inProgram: Bool) throws {
         let location = try locate(register)
+        showElement(location, inProgram: inProgram)
         if let arithmetic {
             let result = try combine(arithmetic, number(read(location)), number(x))
             try write(location, .number(result))
             return
         }
         try write(location, x)
-        showElement(location, inProgram: inProgram)
         if user, stepElement(location), inProgram { skipLine(true) }
     }
 
     private mutating func recall(_ register: Register, _ arithmetic: Arithmetic?, user: Bool, inProgram: Bool) throws {
         let location = try locate(register)
+        showElement(location, inProgram: inProgram)
         if let arithmetic {
             // Recall arithmetic leaves LAST X as it was.
             x = .number(try combine(arithmetic, number(x), number(read(location))))
             return
         }
         push(read(location))
-        showElement(location, inProgram: inProgram)
         if user, stepElement(location), inProgram { skipLine(true) }
     }
 
@@ -784,8 +792,9 @@ extension Calculator {
     }
 
     /// DSE and ISG: steps the counter nnnnn.xxxyy by yy and reports whether the loop is over.
-    private mutating func count(_ register: Register, by direction: Int) throws -> Bool {
+    private mutating func count(_ register: Register, by direction: Int, inProgram: Bool) throws -> Bool {
         let location = try locate(register)
+        showElement(location, inProgram: inProgram)
         let control = try number(read(location))
         // The fraction keeps nine decimal places, cut off and not rounded.
         var fraction = control.magnitude.fractionalPart

@@ -372,6 +372,31 @@ struct Machine {
         #expect(m.press("6 ENTER 9 ENTER 8 STO g COS") == "6.0000")
         #expect(m.press("RCL 3") == "6.0000")
     }
+
+    @Test func theInterceptIsDividedByMAndThenByN() {
+        var m = Machine()
+        // One division by n times M would end in 020 here.
+        m.press("02 ENTER 2 CHS S+ 5.036 ENTER 29 S+ 30614 CHS ENTER 79.906 S+ 5.793 CHS ENTER 8 CHS S+ 10.2 ENTER 6688036500 CHS S+ 4 ENTER 20235 S+")
+        m.press("f S+")
+        #expect(m.hold("f bsp") == "6121744019")
+    }
+
+    @Test func theEstimateIsDividedByMAndThenByN() {
+        var m = Machine()
+        // As the intercept is. One division by n times M would end in 082 here.
+        m.press("5.687535 EEX 1 ENTER 9013017988 S+ 85.16728787 CHS ENTER 441.3471516 CHS S+")
+        m.press("7 f .")
+        #expect(m.hold("f bsp") == "8516728081")
+    }
+
+    @Test func theCorrelationTakesTheMachinesOwnSquareRoot() {
+        var m = Machine()
+        // The HP-15C's square root can be one short in its thirteenth digit, which shows in the
+        // tenth digit of r here.
+        m.press("1727275627 CHS ENTER 4 CHS S+ 8 ENTER .685 S+ 3.14638194 CHS ENTER 22165.7240 S+ 7.699 ENTER 1.873 S+")
+        m.press("1 f . x<>y")
+        #expect(m.hold("f bsp") == "3335450125")
+    }
 }
 
 @Suite struct ProgramTests {
@@ -1203,6 +1228,68 @@ struct Machine {
         #expect(m.press("4 CHS f CHS 7") == "4.0000")
         #expect(m.press("g ENTER") == "-4.0000")
         #expect(m.press("f CHS 8") == "4.0000")
+    }
+
+    @Test func anElementsNameShowsWhateverIsDoneWithIt() {
+        var m = Machine()
+        // Storage and recall arithmetic, the exchange, DSE and ISG show the element's name
+        // while the key is held, as STO and RCL do.
+        m.press("2 ENTER 2 f SIN A f CHS 1 7 STO A")
+        #expect(m.hold("2 STO + A") == "A  1,1")
+        #expect(m.hold("RCL * A") == "A  1,1")
+        #expect(m.hold("f 4 A") == "A  1,1")
+        #expect(m.hold("f 5 A") == "A  1,1")
+        #expect(m.hold("f 6 A") == "A  1,1")
+    }
+
+    @Test func anElementsNameShowsAheadOfAnError() {
+        var m = Machine()
+        // The element at row 1, column 2 is zero. Dividing by it shows its name first.
+        m.press("2 ENTER 2 f SIN A f CHS 1 7 STO A 2 STO 1")
+        #expect(m.hold("5 RCL / A") == "A  1,2")
+        #expect(m.display == "Error  0")
+        // A matrix can't be stored in an element, which is found out after the name has shown.
+        m.press("bsp RCL CHS A")
+        #expect(m.hold("STO A") == "A  1,2")
+        #expect(m.display == "Error  1")
+    }
+
+    @Test func anOverflowInAProductSetsFlag9() {
+        var m = Machine()
+        // Each matrix is the single element 9E60. Their product is past the largest number.
+        m.press("f CHS 1 1 ENTER 1 f SIN A 9 EEX 60 STO A 1 ENTER 1 f SIN B 9 EEX 60 STO B f EEX C RCL CHS A RCL CHS B")
+        #expect(!m.calculator.blinking)
+        #expect(m.hold("*") == "C     0  0")
+        #expect(m.calculator.blinking)
+        #expect(m.press("bsp RCL C") == "9.999999 99")
+    }
+
+    @Test func theReciprocalOfASingleZeroIsAnError() {
+        var m = Machine()
+        // A matrix of one element is divided into as a number is. The result matrix is
+        // dimensioned all the same, and the descriptor stays in X.
+        m.press("1 ENTER 1 f SIN A f EEX C RCL CHS A")
+        #expect(m.hold("1/x") == "C     0  0")
+        #expect(m.display == "Error  0")
+        #expect(m.press("bsp") == "A     1  1")
+        #expect(m.press("RCL CHS C") == "C     1  1")
+    }
+
+    @Test func dividingByASingleZeroLeavesItsDescriptorInY() {
+        var m = Machine()
+        // B is the single element 2 and A a single zero.
+        #expect(m.press("f CHS 1 1 ENTER 1 f SIN A 1 ENTER 1 f SIN B 2 STO B f EEX C RCL CHS B RCL CHS A /") == "Error  0")
+        #expect(m.press("bsp") == "A     1  1")
+        #expect(m.press("x<>y") == "A     1  1")
+    }
+
+    @Test func theInverseAddsTheOnesOfLLast() {
+        var m = Machine()
+        // Each element of an inverse is a sum of products carried in thirteen digits, in which a
+        // term multiplied by one of the ones on L's diagonal is added after the others. With
+        // three terms that decides the last digit.
+        m.press("f CHS 1 f RCL 3 ENTER f SIN A 423 STO A 0568 STO A .2134 STO A .58894 STO A .0 STO A 8 STO A 8. STO A 62 EEX 0 CHS STO A 32197 STO A f EEX C RCL CHS A f E f CHS 1 RCL C")
+        #expect(m.hold("f bsp") == "4532196188")
     }
 }
 

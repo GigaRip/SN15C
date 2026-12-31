@@ -253,6 +253,10 @@ struct Calculator: Codable, Equatable {
     /// Set by ON `×`, the self-test: every segment and annunciator shows until a key is
     /// pressed. Optional so that states saved before it existed still load.
     var selfTest: Bool?
+    /// Whether the display blinks while a key is held, where that is not what flag 9 says:
+    /// a matrix answer is worked out once the key's own display has shown, so an overflow
+    /// in it starts the blinking only when the key is let go.
+    var heldBlink: Bool?
 
     var complexMode: Bool { flags[Self.complexFlag] }
 
@@ -271,6 +275,7 @@ struct Calculator: Codable, Equatable {
     mutating func keyUp() {
         wakingWithOn = nil
         transient = nil
+        heldBlink = nil
         switch heldAction {
         case .step:
             // Passing line 000 is the whole of the step.
@@ -352,6 +357,7 @@ struct Calculator: Codable, Equatable {
     @discardableResult
     mutating func keyDown(_ key: Key) -> Bool {
         transient = nil
+        heldBlink = nil
         heldAction = nil
         pausing = false
         if key == .on {
@@ -410,7 +416,15 @@ struct Calculator: Codable, Equatable {
             if pc > program.count { pc = 0 }
             return true
         }
-        return handle(key)
+        let wasBlinking = flags[Self.overflowFlag]
+        let handled = handle(key)
+        if !wasBlinking, flags[Self.overflowFlag] {
+            switch transient {
+            case .element, .descriptor: heldBlink = false
+            default: break
+            }
+        }
+        return handled
     }
 
     /// Adds a key to the sequence being keyed in, and acts once it makes a whole instruction.
@@ -784,7 +798,7 @@ struct Calculator: Codable, Equatable {
     }
 
     /// True while the display should blink: flag 9 is set after an overflow.
-    var blinking: Bool { isOn && flags[Self.overflowFlag] && !running && !programMode }
+    var blinking: Bool { isOn && (heldBlink ?? flags[Self.overflowFlag]) && !running && !programMode }
 
     var lcd: LCD {
         var display = LCD()
@@ -805,10 +819,12 @@ struct Calculator: Codable, Equatable {
         var text: String?
         var heldDescriptor = false
         if case .descriptor = transient { heldDescriptor = true }
+        if case .element = transient { heldDescriptor = true }
         if powerError {
             text = " Pr Error"
         } else if let error, !heldDescriptor {
-            // An error in a matrix operation waits for the key to be let go.
+            // An error in a matrix operation, or in one on an element, waits for the key
+            // to be let go.
             text = " Error" + (error < 10 ? "  \(error)" : " \(error)")
         } else if case .text(let message) = transient {
             text = message

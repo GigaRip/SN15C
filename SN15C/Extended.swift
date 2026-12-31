@@ -66,17 +66,17 @@ struct Extended: Codable, Equatable {
         DecimalFloat.make(negative: negative, coefficient: UInt128(mantissa), scale: exponent - 12, limited: false).value
     }
 
-    /// The square root, to thirteen digits. The number must not be negative.
+    /// The square root, to thirteen digits, by the HP-15C's own method. The number must
+    /// not be negative. The last digit of a mantissa with an even exponent is dropped
+    /// before the root is taken, and the root is found a digit at a time and cut off, so
+    /// its thirteenth digit can be one short of the true root's.
     var squareRoot: Extended {
-        if isZero { return .zero }
-        let even = exponent % 2 == 0
-        let radicand = UInt128(mantissa) * DecimalFloat.pow10(even ? 12 : 13)
-        var root = UInt128(Double(radicand).squareRoot())
-        while root * root > radicand { root -= 1 }
-        while (root + 1) * (root + 1) <= radicand { root += 1 }
+        guard !isZero, let root = try? Firmware.squareRoot(Firmware.Number(mantissa: mantissa, exponent: exponent)) else {
+            return .zero
+        }
         var result = Extended()
-        result.mantissa = UInt64(root)
-        result.exponent = (exponent - (even ? 0 : 1)) / 2
+        result.mantissa = root.mantissa
+        result.exponent = root.exponent
         return result
     }
 

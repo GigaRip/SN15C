@@ -124,15 +124,17 @@ extension Calculator {
 
     /// STO g: the value in Z goes to the element at row y, column x, and comes down to X.
     @discardableResult
-    mutating func storeElementByStack(_ matrix: Int?) throws -> Transient? {
+    mutating func storeElementByStack(_ matrix: Int?, inProgram: Bool = true) throws -> Transient? {
         var shown: Transient?
         if let register = try registerInIndex(matrix) {
             registers[register] = z
         } else {
             let (index, row, column) = try elementIndex(matrix)
+            shown = .element(index, row, column)
+            // The name shows even if what is in Z can't be stored.
+            if !inProgram { transient = shown }
             let value = try number(z)
             matrices[index][row, column] = value
-            shown = .element(index, row, column)
         }
         x = z
         xi = zi
@@ -186,6 +188,10 @@ extension Calculator {
     // MARK: - Arithmetic
 
     private func values(_ index: Int) -> [DD] { matrices[index].elements.map(\.dd) }
+
+    /// Rounds a thirteen-digit result to the ten digits of a stored number. One past the
+    /// largest number becomes the largest and sets flag 9, as an answer in X does.
+    private mutating func stored(_ value: Extended) -> DecimalFloat { checked(value.result) }
 
     /// + − × ÷ with a matrix descriptor in X, Y or both. The answer goes to the result matrix.
     mutating func matrixArithmetic(_ operation: Arithmetic) throws {
@@ -245,15 +251,17 @@ extension Calculator {
                 guard right.isSquare, right.rows == left.rows, result != b else { throw Self.argument }
                 // A single element is divided by as a number is, with no substitute for zero.
                 if right.rows == 1, right.elements[0].isZero {
-                    // The result matrix has been given the dividend by then.
+                    // The result matrix has been given the dividend by then, and Y the
+                    // divisor's descriptor.
                     try assign(result, rows: 1, columns: left.columns, left.elements)
+                    y = .matrix(b)
                     throw CalcError(code: 0)
                 }
                 let (lu, pivots) = decomposition(of: b)
                 let n = right.rows
                 var values = [DecimalFloat](repeating: .zero, count: n * left.columns)
                 for column in 0..<left.columns {
-                    let solution = Self.solve(lu, pivots, (0..<n).map { left.elements[$0 * left.columns + column] }, n)
+                    let solution = solve(lu, pivots, (0..<n).map { left.elements[$0 * left.columns + column] }, n)
                     for row in 0..<n { values[row * left.columns + column] = solution[row] }
                 }
                 try assign(result, rows: n, columns: left.columns, values)
@@ -266,8 +274,8 @@ extension Calculator {
     }
 
     /// The product of two matrices, each sum of products accumulated to thirteen digits.
-    private func product(_ left: Matrix, _ right: Matrix, transposingLeft: Bool = false) -> [DecimalFloat] {
-        extendedProduct(left, right, transposingLeft: transposingLeft).map(\.rounded)
+    private mutating func product(_ left: Matrix, _ right: Matrix, transposingLeft: Bool = false) -> [DecimalFloat] {
+        extendedProduct(left, right, transposingLeft: transposingLeft).map { stored($0) }
     }
 
     /// The elements of a product as the machine has them before they are stored: each a
@@ -292,6 +300,13 @@ extension Calculator {
     /// 1/x on a matrix descriptor: the inverse goes to the result matrix.
     mutating func invertMatrix(_ index: Int) throws {
         let before = resultDescriptor
+        if matrices[index].rows == 1, matrices[index].columns == 1, matrices[index].elements[0].isZero {
+            // A single zero element is divided into as a number is, with no substitute for
+            // it. The result matrix has been given it by then.
+            try assign(resultMatrix, rows: 1, columns: 1, [DecimalFloat.zero])
+            if !running { transient = before }
+            throw CalcError(code: 0)
+        }
         let inverse = try inverse(of: index)
         try assign(resultMatrix, rows: matrices[index].rows, columns: matrices[index].columns, inverse)
         if !running { transient = before }
@@ -301,7 +316,7 @@ extension Calculator {
     /// The inverse, or with `times` that multiple of it. As on the HP-15C, U and L are
     /// each inverted and the two inverses multiplied, and the row exchanges are then undone
     /// as column exchanges. Every element is rounded to ten digits as it is found.
-    private func inverse(of index: Int, times scalar: DecimalFloat = .one) throws -> [DecimalFloat] {
+    private mutating func inverse(of index: Int, times scalar: DecimalFloat = .one) throws -> [DecimalFloat] {
         let matrix = matrices[index]
         guard matrix.isSquare else { throw Self.argument }
         let n = matrix.rows
@@ -309,35 +324,41 @@ extension Calculator {
         // The inverse of U, a column at a time by back-substitution.
         var upper = [DecimalFloat](repeating: .zero, count: n * n)
         for k in 0..<n {
-            upper[k * n + k] = (Extended(.one) / Extended(lu[k * n + k])).rounded
+            upper[k * n + k] = stored(Extended(.one) / Extended(lu[k * n + k]))
             for row in stride(from: k - 1, through: 0, by: -1) {
                 var sum = Extended.zero
                 for j in (row + 1)...k { sum = sum + Extended(lu[row * n + j]) * Extended(upper[j * n + k]) }
-                upper[row * n + k] = (sum / Extended(lu[row * n + row])).rounded.negated
+                upper[row * n + k] = stored(sum / Extended(lu[row * n + row])).negated
             }
         }
-        // The inverse of L, which like L has ones on its diagonal.
+        // The inverse of L, which like L has ones on its diagonal. A one is not multiplied
+        // by: the element it would multiply is added as it stands, after the products. The
+        // order matters to the last digit once there are three numbers to add.
         var lower = [DecimalFloat](repeating: .zero, count: n * n)
         for k in 0..<n {
             lower[k * n + k] = .one
             for row in (k + 1)..<max(n, k + 1) {
                 var sum = Extended.zero
-                for j in k..<row { sum = sum + Extended(lu[row * n + j]) * Extended(lower[j * n + k]) }
-                lower[row * n + k] = sum.rounded.negated
+                for j in (k + 1)..<row { sum = sum + Extended(lu[row * n + j]) * Extended(lower[j * n + k]) }
+                sum = sum + Extended(lu[row * n + k])
+                lower[row * n + k] = stored(sum).negated
             }
         }
         var x = [DecimalFloat](repeating: .zero, count: n * n)
         for row in 0..<n {
             for column in 0..<n {
                 var sum = Extended.zero
-                for j in max(row, column)..<n { sum = sum + Extended(upper[row * n + j]) * Extended(lower[j * n + column]) }
-                x[row * n + column] = sum.rounded
+                // Below the diagonal of the inverse of L every term is a product.
+                let first = max(row, column + 1)
+                for j in first..<max(n, first) { sum = sum + Extended(upper[row * n + j]) * Extended(lower[j * n + column]) }
+                if column >= row { sum = sum + Extended(upper[row * n + column]) }
+                x[row * n + column] = stored(sum)
             }
         }
         for k in stride(from: n - 1, through: 0, by: -1) where pivots[k] != k {
             for row in 0..<n { x.swapAt(row * n + k, row * n + pivots[k]) }
         }
-        if scalar != .one { x = x.map { (Extended($0) * Extended(scalar)).rounded } }
+        if scalar != .one { x = x.map { stored(Extended($0) * Extended(scalar)) } }
         return x
     }
 
@@ -347,7 +368,7 @@ extension Calculator {
     /// Sums of products are carried to thirteen digits and each element is rounded to ten
     /// as it is stored. A zero pivot is replaced by a very small number, so that a
     /// singular matrix still gives an answer.
-    private func decomposition(of index: Int) -> (lu: [DecimalFloat], pivots: [Int]) {
+    private mutating func decomposition(of index: Int) -> (lu: [DecimalFloat], pivots: [Int]) {
         let matrix = matrices[index]
         let n = matrix.rows
         var lu = matrix.elements
@@ -367,7 +388,7 @@ extension Calculator {
             var pivot = k
             var largest = DecimalFloat.zero
             for row in k..<n {
-                let value = reduced(row, k, k).rounded
+                let value = stored(reduced(row, k, k))
                 lu[row * n + k] = value
                 if largest.dd < value.magnitude.dd {
                     largest = value.magnitude
@@ -382,26 +403,26 @@ extension Calculator {
                 lu[k * n + k] = DecimalFloat(mantissa: 1_000_000_000, exponent: max((scales[k] ?? -89) - 10, -99))
             }
             for row in (k + 1)..<max(n, k + 1) {
-                lu[row * n + k] = (Extended(lu[row * n + k]) / Extended(lu[k * n + k])).rounded
+                lu[row * n + k] = stored(Extended(lu[row * n + k]) / Extended(lu[k * n + k]))
             }
-            for column in (k + 1)..<max(n, k + 1) { lu[k * n + column] = reduced(k, column, k).rounded }
+            for column in (k + 1)..<max(n, k + 1) { lu[k * n + column] = stored(reduced(k, column, k)) }
         }
         return (lu, pivots)
     }
 
     /// Solves LUx = b for one right-hand side.
-    private static func solve(_ lu: [DecimalFloat], _ pivots: [Int], _ b: [DecimalFloat], _ n: Int) -> [DecimalFloat] {
+    private mutating func solve(_ lu: [DecimalFloat], _ pivots: [Int], _ b: [DecimalFloat], _ n: Int) -> [DecimalFloat] {
         var x = b
         for k in 0..<n where pivots[k] != k { x.swapAt(k, pivots[k]) }
         for row in 0..<n {
             var sum = Extended.zero
             for column in 0..<row { sum = sum + Extended(lu[row * n + column]) * Extended(x[column]) }
-            x[row] = (Extended(x[row]) - sum).rounded
+            x[row] = stored(Extended(x[row]) - sum)
         }
         for row in stride(from: n - 1, through: 0, by: -1) {
             var sum = Extended.zero
             for column in (row + 1)..<max(n, row + 1) { sum = sum + Extended(lu[row * n + column]) * Extended(x[column]) }
-            x[row] = ((Extended(x[row]) - sum) / Extended(lu[row * n + row])).rounded
+            x[row] = stored((Extended(x[row]) - sum) / Extended(lu[row * n + row]))
         }
         return x
     }
@@ -472,7 +493,7 @@ extension Calculator {
             else { throw Self.argument }
             // The product is taken from the result while it still has thirteen digits, which
             // is what keeps the digits that cancel. Rounding it first would lose them.
-            let values = zip(result.elements, extendedProduct(left, right)).map { (Extended($0) - $1).rounded }
+            let values = zip(result.elements, extendedProduct(left, right)).map { stored(Extended($0) - $1) }
             try assign(resultMatrix, rows: result.rows, columns: result.columns, values)
             binary(.matrix(resultMatrix))
             if !inProgram { transient = before }
@@ -498,7 +519,7 @@ extension Calculator {
                 // not always the one exact arithmetic would give.
                 var squares = Extended.zero
                 for element in matrix.elements { squares = squares + Extended(element) * Extended(element) }
-                unary(.number(squares.squareRoot.rounded))
+                unary(.number(stored(squares.squareRoot)))
                 return
             }
             unary(.number(rounded(norm)))
@@ -516,7 +537,7 @@ extension Calculator {
                 if pivots[k] != k { determinant = determinant.negated }
             }
             try assign(resultMatrix, rows: n, columns: n, lu, pivots: pivots)
-            unary(.number(determinant.rounded))
+            unary(.number(stored(determinant)))
             if !inProgram { transient = before }
         }
     }

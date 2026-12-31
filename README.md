@@ -82,15 +82,13 @@ To show numbers as `1.234,50` rather than `1,234.50`, switch the calculator off,
 
 ## Where it differs from the real machine
 
-SN-15C has been compared with the HP-15C's own firmware, running in a simulator, over 54,000 key sequences of every kind, more than 2.2 million key presses, and agrees on every display and every digit outside the matrix cases listed below. Every worked example in the HP-15C Advanced Functions Handbook is a test as well (`AdvancedFunctionsHandbookTests`), and gives the displays the handbook prints. Of these, 5,707 are recorded in `SN15CTests/Fixtures` and replayed on every test run, with no need for the firmware; they hold only keys and the displays that resulted. SOLVE and ∫ take the same samples and leave the same stack, and every function, real or complex, is worked out by a transcription of the firmware's own thirteen-digit methods (`Firmware.swift`), so an answer is the original's even where the original is one out in the last digit.
+SN-15C has been compared with the HP-15C's own firmware, running in a simulator, over 54,000 key sequences of every kind, more than 2.2 million key presses, and agrees on every display and every digit. Every worked example in the HP-15C Advanced Functions Handbook is a test as well (`AdvancedFunctionsHandbookTests`), and gives the displays the handbook prints. Of these, 6,400 are recorded in `SN15CTests/Fixtures` and replayed on every test run, with no need for the firmware; they hold only keys and the displays that resulted. SOLVE and ∫ take the same samples and leave the same stack, and every function, real or complex, is worked out by a transcription of the firmware's own thirteen-digit methods (`Firmware.swift`), so an answer is the original's even where the original is one out in the last digit.
 
 What is left out or unchecked:
 
 - ON × shows what the self-test ends on, every segment and annunciator lit, without testing anything. The keyboard test (ON ÷) and the low-battery indicator are left out.
 - SOLVE inside ∫ and ∫ inside SOLVE agree on the 184 sequences the simulated firmware finished. Another 16 ran too long on it to compare.
 - A key pressed while a program runs was compared at 420 moments in fourteen programs, eight of them SOLVE or ∫, with thirteen things done next at each, a second stop among them. All 5,227 cases that the simulated firmware finished agree, and the two stop before the same program lines. Another 233 ran too long on it to compare.
-- Matrix results on hard cases can be out in their last digits: inverses, determinants and solutions of nearly singular or very large matrices. Of 1,500 sequences made to look for this, 73 differ, and of 1,500 inverting large matrices, 361.
-- A matrix operation whose result overflows does not always blink the display as the HP-15C does, and in USER mode x≷, DSE, ISG and storage arithmetic on a matrix element show a value while the key is held, where the HP-15C shows the element's name.
 - None of it has been tried against a real HP-15C, only against its firmware.
 
 ## Layout
