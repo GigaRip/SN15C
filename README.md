@@ -53,7 +53,8 @@ Keys can be held down, and holding matters as it does on the real machine:
 The window has no title bar:
 
 - **Move it** by dragging the case.
-- **Right-click** the case for About, Hide, Key Click and Quit. Key Click gives each key press a click; it is off until you turn it on.
+- **Right-click** the case for About, Hide, Key Click, Size and Quit. Key Click gives each key press a click; it is off until you turn it on.
+- **Resize it** from the View menu, or from Size in the right-click menu. Actual Size (Cmd-0) makes the calculator as wide on the screen as a real HP-15C is on the desk, 128 mm, going by the physical size the display reports. The other sizes run from 50% to 300% of that, and Larger (Cmd-+) and Smaller (Cmd--) step through them. A size is a physical one, so the calculator stays that size when it moves to a display with larger or smaller points. Sizes too large for the display are dimmed. The calculator starts at Actual Size.
 - **Quit** with Cmd-Q or Cmd-W.
 - **Turn it over** by clicking the `sn` badge to see the quick-reference label on the back. Click the back to turn it face up.
 
@@ -99,6 +100,7 @@ What is left out or unchecked:
 | `SN15C/Firmware.swift` | The HP-15C's own methods for its functions, real and complex, to thirteen digits. |
 | `SN15C/DecimalFloat.swift`, `Extended.swift`, `DoubleDouble.swift` | Arithmetic. |
 | `SN15C/*View.swift`, `KeyLayout.swift` | The calculator's face, keys, display and back. |
+| `SN15C/FaceSize.swift` | The size setting: Actual Size from the display's physical size, and the Size menu. |
 | `SN15CTests` | Tests drawn from the handbook's worked examples; `FirmwareTests`, which replays the firmware recordings in `Fixtures`; and `AppTests`, for the table of keys, the Mac keyboard shortcuts, the key click and what is kept between launches. |
 | `Tools` | Scripts that render the app icon and these screenshots. |
 | `build-release.sh` | Builds a signed copy for testing on another Mac without publishing. |

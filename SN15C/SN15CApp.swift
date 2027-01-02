@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct SN15CApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = CalculatorModel()
+    @State private var faceSize = FaceSize()
 
     /// Drives in-app updates via Sparkle. Held for the app's lifetime so the updater keeps
     /// running; `startingUpdater: true` begins checking for updates at launch.
@@ -55,9 +56,8 @@ struct SN15CApp: App {
 
     var body: some Scene {
         Window("SN-15C", id: AppDelegate.windowID) {
-            CalculatorView(model: model)
-                .fixedSize()
-                .background(WindowShadow())
+            SizedCalculator(model: model, faceSize: faceSize)
+                .background(WindowShadow(faceSize: faceSize))
         }
         // No title bar or window background: the calculator body is the window.
         .windowStyle(.plain)
@@ -66,6 +66,10 @@ struct SN15CApp: App {
         .commands {
             CommandGroup(after: .appInfo) {
                 CheckForUpdatesView(updater: updaterController.updater)
+            }
+            CommandGroup(before: .toolbar) {
+                SizeMenuItems(faceSize: faceSize)
+                Divider()
             }
         }
     }

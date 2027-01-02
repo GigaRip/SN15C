@@ -50,6 +50,8 @@ enum Palette {
 
 struct CalculatorView: View {
     let model: CalculatorModel
+    /// The size setting, for the Size menu on the case.
+    var faceSize = FaceSize()
     @FocusState private var focused: Bool
     /// The same stored setting `KeySound` reads. Held as view state so the menu follows it.
     @AppStorage(KeySound.defaultsKey) private var keyClick = false
@@ -76,6 +78,7 @@ struct CalculatorView: View {
             Button("Hide SN-15C") { NSApp.hide(nil) }
             Divider()
             Toggle("Key Click", isOn: $keyClick)
+            Menu("Size") { SizeMenuItems(faceSize: faceSize, shortcuts: false) }
             Divider()
             Button("Quit SN-15C") { NSApp.terminate(nil) }
         }
